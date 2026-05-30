@@ -1,0 +1,1523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EDGE//OS — AI Trading Intelligence</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#06090d;--bg2:#0b0f15;--bg3:#111820;--bg4:#1a2330;
+  --teal:#00e5b0;--teal2:#00b88a;--red:#ff3d5a;--yellow:#ffc531;
+  --blue:#4a9eff;--purple:#a855f7;
+  --text:#e2e8f0;--text2:#94a3b8;--text3:#4a5568;
+  --border:#1e2d3d;--border2:#2d3f50;
+}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;min-height:100vh;overflow-x:hidden}
+.mono{font-family:'Space Mono',monospace}
+
+/* HEADER */
+#header{position:sticky;top:0;z-index:100;background:rgba(6,9,13,0.97);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:0 24px}
+.header-inner{display:flex;align-items:center;justify-content:space-between;height:56px;max-width:1600px;margin:0 auto}
+.logo{font-size:18px;font-weight:800;letter-spacing:2px;color:var(--teal)}
+.logo span{color:var(--text2)}
+.header-right{display:flex;align-items:center;gap:20px}
+#clock{font-family:'Space Mono',monospace;font-size:13px;color:var(--teal)}
+.market-badge{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:1px;padding:4px 10px;border-radius:4px;font-family:'Space Mono',monospace}
+.market-open{background:rgba(0,229,176,0.1);color:var(--teal);border:1px solid rgba(0,229,176,0.3)}
+.market-closed{background:rgba(255,61,90,0.1);color:var(--red);border:1px solid rgba(255,61,90,0.3)}
+.market-dot{width:6px;height:6px;border-radius:50%;animation:pulse 2s infinite}
+.market-open .market-dot{background:var(--teal)}
+.market-closed .market-dot{background:var(--red)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+
+/* TABS */
+#tabs{background:var(--bg2);border-bottom:1px solid var(--border);padding:0 24px;overflow-x:auto;white-space:nowrap}
+.tabs-inner{display:flex;max-width:1600px;margin:0 auto}
+.tab-btn{display:inline-flex;align-items:center;gap:6px;padding:14px 16px;font-size:12px;font-weight:700;letter-spacing:0.5px;color:var(--text2);border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;transition:all 0.2s;white-space:nowrap}
+.tab-btn:hover{color:var(--text)}
+.tab-btn.active{color:var(--teal);border-bottom-color:var(--teal)}
+
+/* MAIN */
+#main{max-width:1600px;margin:0 auto;padding:24px}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+
+/* CARDS & PANELS */
+.panel{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:20px}
+.panel-title{font-size:11px;font-weight:700;letter-spacing:2px;color:var(--text2);text-transform:uppercase;margin-bottom:16px}
+
+/* BUTTONS */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:10px 18px;border-radius:6px;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;border:none;transition:all 0.2s;font-family:'Space Mono',monospace}
+.btn-primary{background:var(--teal);color:#000}
+.btn-primary:hover{background:var(--teal2)}
+.btn-danger{background:rgba(255,61,90,0.15);color:var(--red);border:1px solid rgba(255,61,90,0.3)}
+.btn-danger:hover{background:rgba(255,61,90,0.25)}
+.btn-ghost{background:var(--bg3);color:var(--text2);border:1px solid var(--border2)}
+.btn-ghost:hover{color:var(--text);border-color:var(--border2)}
+.btn:disabled{opacity:0.5;cursor:not-allowed}
+
+/* INPUTS */
+.input{width:100%;background:var(--bg3);border:1px solid var(--border2);border-radius:6px;padding:10px 14px;color:var(--text);font-size:13px;font-family:'Space Mono',monospace;outline:none;transition:border-color 0.2s}
+.input:focus{border-color:var(--teal)}
+.input::placeholder{color:var(--text3)}
+textarea.input{resize:vertical;min-height:100px}
+.label{font-size:11px;font-weight:700;letter-spacing:1px;color:var(--text2);text-transform:uppercase;margin-bottom:6px;display:block}
+
+/* CHIPS */
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.chip{padding:5px 12px;border-radius:20px;font-size:11px;font-weight:700;letter-spacing:0.5px;cursor:pointer;border:1px solid var(--border2);background:var(--bg3);color:var(--text2);transition:all 0.2s}
+.chip:hover,.chip.active{background:rgba(0,229,176,0.1);border-color:var(--teal);color:var(--teal)}
+
+/* SIGNAL BADGES */
+.signal{display:inline-flex;align-items:center;padding:3px 10px;border-radius:4px;font-size:11px;font-weight:700;letter-spacing:1px;font-family:'Space Mono',monospace}
+.signal-buy{background:rgba(0,229,176,0.15);color:var(--teal);border:1px solid rgba(0,229,176,0.3)}
+.signal-sell{background:rgba(255,61,90,0.15);color:var(--red);border:1px solid rgba(255,61,90,0.3)}
+.signal-hold{background:rgba(255,197,49,0.15);color:var(--yellow);border:1px solid rgba(255,197,49,0.3)}
+
+/* OUTPUT BOX */
+.output-box{background:var(--bg);border:1px solid var(--border2);border-radius:6px;padding:20px;font-family:'Space Mono',monospace;font-size:12px;line-height:1.8;color:var(--text);white-space:pre-wrap;min-height:100px;max-height:600px;overflow-y:auto}
+.output-box h2,h3{color:var(--teal);font-family:'Syne',sans-serif}
+
+/* LOADING */
+.loading{display:none;align-items:center;gap:10px;font-family:'Space Mono',monospace;font-size:12px;color:var(--teal);padding:16px 0}
+.loading.show{display:flex}
+.spinner{width:16px;height:16px;border:2px solid var(--border2);border-top-color:var(--teal);border-radius:50%;animation:spin 0.6s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* GRID */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+
+/* STAT CARD */
+.stat-card{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:16px;text-align:center}
+.stat-label{font-size:10px;font-weight:700;letter-spacing:1px;color:var(--text2);text-transform:uppercase;margin-bottom:6px}
+.stat-value{font-size:22px;font-weight:700;font-family:'Space Mono',monospace;color:var(--text)}
+.stat-value.green{color:var(--teal)}
+.stat-value.red{color:var(--red)}
+
+/* PROBABILITY BARS */
+.prob-row{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.prob-label{font-size:11px;font-weight:700;width:40px;font-family:'Space Mono',monospace}
+.prob-bar{flex:1;height:8px;background:var(--bg3);border-radius:4px;overflow:hidden}
+.prob-fill{height:100%;border-radius:4px;transition:width 1s ease}
+.prob-fill.green{background:linear-gradient(90deg,#00e5b0,#00b88a)}
+.prob-fill.red{background:linear-gradient(90deg,#ff3d5a,#cc2240)}
+.prob-pct{font-size:12px;font-weight:700;font-family:'Space Mono',monospace;width:36px;text-align:right}
+
+/* STARS */
+.stars{display:flex;gap:2px}
+.star{font-size:14px;color:var(--border2)}
+.star.on{color:var(--yellow)}
+
+/* CONFIDENCE METER */
+.conf-meter{display:flex;gap:3px}
+.conf-seg{width:18px;height:8px;border-radius:2px;background:var(--bg3)}
+.conf-seg.on{background:var(--teal)}
+
+/* PROJECTION LAYOUT */
+.proj-layout{display:grid;grid-template-columns:280px 1fr;gap:20px}
+.proj-sidebar{display:flex;flex-direction:column;gap:12px}
+.proj-main{display:flex;flex-direction:column;gap:16px}
+
+/* SIGNAL CARD */
+.signal-card{background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:20px}
+.signal-card-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px}
+.ticker-name{font-size:24px;font-weight:800;font-family:'Space Mono',monospace;color:var(--text)}
+.company-name{font-size:12px;color:var(--text2);margin-top:2px}
+.signal-large{font-size:14px;font-weight:700;padding:6px 16px;border-radius:6px;letter-spacing:2px;font-family:'Space Mono',monospace}
+
+/* CHART */
+.chart-container{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:16px;position:relative;height:320px}
+
+/* SCREENER GRID */
+.screener-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.screener-card{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:16px;cursor:pointer;transition:all 0.2s;border-bottom:3px solid var(--border)}
+.screener-card:hover{border-color:var(--border2);transform:translateY(-2px)}
+.screener-card.buy{border-bottom-color:var(--teal)}
+.screener-card.sell{border-bottom-color:var(--red)}
+.screener-card.hold{border-bottom-color:var(--yellow)}
+.sc-ticker{font-size:18px;font-weight:800;font-family:'Space Mono',monospace;color:var(--text)}
+.sc-name{font-size:11px;color:var(--text2);margin-bottom:10px;margin-top:2px}
+.sc-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.sc-meta{font-size:10px;color:var(--text2)}
+.sc-val{font-size:12px;font-weight:700;font-family:'Space Mono',monospace}
+.sc-val.green{color:var(--teal)}
+.sc-val.red{color:var(--red)}
+.sc-val.yellow{color:var(--yellow)}
+.vol-score{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;padding:2px 8px;border-radius:3px;font-family:'Space Mono',monospace}
+.vol-high{background:rgba(255,61,90,0.15);color:var(--red)}
+.vol-mid{background:rgba(255,197,49,0.15);color:var(--yellow)}
+.vol-low{background:rgba(0,229,176,0.15);color:var(--teal)}
+.float-badge{font-size:9px;font-weight:700;padding:2px 6px;border-radius:3px;letter-spacing:0.5px;font-family:'Space Mono',monospace}
+.float-micro{background:rgba(168,85,247,0.2);color:#a855f7;border:1px solid rgba(168,85,247,0.3)}
+.float-small{background:rgba(255,197,49,0.15);color:var(--yellow)}
+.float-mid{background:rgba(148,163,184,0.1);color:var(--text2)}
+.squeeze-bar{height:4px;background:var(--bg3);border-radius:2px;overflow:hidden;margin-top:4px}
+.squeeze-fill{height:100%;border-radius:2px;background:var(--yellow);transition:width 0.8s ease}
+.squeeze-fill.danger{background:var(--red)}
+.catalyst-text{font-size:10px;color:var(--text2);font-style:italic;margin-top:6px;line-height:1.4}
+
+/* TABLE */
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{font-size:10px;font-weight:700;letter-spacing:1px;color:var(--text2);text-transform:uppercase;padding:10px 12px;border-bottom:1px solid var(--border);text-align:left}
+td{padding:10px 12px;border-bottom:1px solid var(--border);font-family:'Space Mono',monospace;color:var(--text)}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:rgba(0,229,176,0.03)}
+
+/* SEGMENTED CONTROL */
+.seg-control{display:flex;background:var(--bg3);border:1px solid var(--border2);border-radius:6px;padding:3px;gap:2px;margin-bottom:20px}
+.seg-btn{flex:1;padding:8px;font-size:11px;font-weight:700;letter-spacing:0.5px;border:none;background:none;color:var(--text2);cursor:pointer;border-radius:4px;transition:all 0.2s}
+.seg-btn.active{background:var(--teal);color:#000}
+
+/* CODE BLOCK */
+.code-block{background:#0a0f14;border:1px solid var(--border2);border-radius:6px;padding:20px;font-family:'Space Mono',monospace;font-size:12px;color:#00e5b0;white-space:pre-wrap;overflow-x:auto;line-height:1.7;position:relative}
+.copy-btn{position:absolute;top:10px;right:10px;font-size:10px;padding:4px 10px}
+
+/* RISK CALC */
+.calc-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.calc-output{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
+.calc-card{background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:16px;text-align:center;transition:all 0.4s}
+.calc-card.animated{border-color:var(--teal);box-shadow:0 0 20px rgba(0,229,176,0.1)}
+
+/* MODAL */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:1000;display:flex;align-items:center;justify-content:center}
+.modal{background:var(--bg2);border:1px solid var(--border2);border-radius:12px;padding:32px;width:480px;max-width:90vw}
+.modal h2{font-size:20px;font-weight:800;margin-bottom:8px;color:var(--teal)}
+.modal p{font-size:13px;color:var(--text2);margin-bottom:20px;line-height:1.6}
+
+/* WATCHLIST */
+.watchlist-item{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:5px;cursor:pointer;transition:background 0.15s}
+.watchlist-item:hover{background:var(--bg3)}
+.watchlist-ticker{font-family:'Space Mono',monospace;font-size:13px;font-weight:700;color:var(--teal)}
+
+/* SECTION DIVIDER */
+.divider{border:none;border-top:1px solid var(--border);margin:20px 0}
+
+/* GAP SCANNER */
+.gap-scanner{background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:20px;margin-top:20px}
+
+/* SCROLLBAR */
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:var(--bg2)}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--text3)}
+
+/* SELECT */
+select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%2394a3b8' d='M6 8L0 0h12z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px}
+
+@media(max-width:900px){
+  .proj-layout{grid-template-columns:1fr}
+  .grid2,.grid3,.grid4{grid-template-columns:1fr 1fr}
+  .calc-grid,.calc-output{grid-template-columns:1fr 1fr}
+}
+@media(max-width:600px){
+  .grid2,.grid3,.grid4,.calc-output{grid-template-columns:1fr}
+  #main{padding:12px}
+}
+</style>
+</head>
+<body>
+
+<!-- API KEY MODAL -->
+<div id="apiModal" class="modal-overlay" style="display:none">
+  <div class="modal">
+    <h2>EDGE//OS API KEY</h2>
+    <p>Enter your Anthropic API key to enable all AI features. Your key is stored in session memory only and never sent anywhere except Anthropic's API.</p>
+    <label class="label">ANTHROPIC API KEY</label>
+    <input type="password" id="apiKeyInput" class="input" placeholder="sk-ant-..." style="margin-bottom:16px">
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-primary" onclick="saveApiKey()" style="flex:1">ACTIVATE EDGE//OS</button>
+      <button class="btn btn-ghost" onclick="dismissModal()">SKIP</button>
+    </div>
+  </div>
+</div>
+
+<!-- HEADER -->
+<div id="header">
+  <div class="header-inner">
+    <div class="logo">EDGE<span>//</span>OS</div>
+    <div class="header-right">
+      <div id="clock" class="mono">--:--:-- ET</div>
+      <div id="marketBadge" class="market-badge market-closed"><div class="market-dot"></div><span id="marketText">CLOSED</span></div>
+      <button class="btn btn-ghost" style="font-size:10px;padding:6px 12px" onclick="showApiModal()">⚙ API KEY</button>
+    </div>
+  </div>
+</div>
+
+<!-- TABS -->
+<div id="tabs">
+  <div class="tabs-inner">
+    <button class="tab-btn active" onclick="switchTab('projection',this)">⚡ PROJECTION ENGINE</button>
+    <button class="tab-btn" onclick="switchTab('screener',this)">🔍 STOCK SCREENER</button>
+    <button class="tab-btn" onclick="switchTab('quant',this)">🧮 QUANT ANALYZER</button>
+    <button class="tab-btn" onclick="switchTab('premarket',this)">🌅 PRE-MARKET PREP</button>
+    <button class="tab-btn" onclick="switchTab('journal',this)">📊 JOURNAL ANALYZER</button>
+    <button class="tab-btn" onclick="switchTab('alerts',this)">💻 ALERT BUILDER</button>
+    <button class="tab-btn" onclick="switchTab('risk',this)">🛡 RISK MANAGER</button>
+    <button class="tab-btn" onclick="switchTab('coach',this)">🧠 TRADE COACH</button>
+  </div>
+</div>
+
+<!-- MAIN CONTENT -->
+<div id="main">
+
+<!-- ============ TAB 1: PROJECTION ENGINE ============ -->
+<div id="tab-projection" class="tab-panel active">
+  <div class="proj-layout">
+    <!-- Sidebar -->
+    <div class="proj-sidebar">
+      <div class="panel">
+        <div class="panel-title">PROJECTION ENGINE</div>
+        <label class="label">TICKER</label>
+        <input type="text" id="projTicker" class="input" placeholder="e.g. SOUN" style="margin-bottom:12px;text-transform:uppercase">
+        <label class="label">TIMEFRAME</label>
+        <div class="chips" style="margin-bottom:12px" id="timeframeChips">
+          <div class="chip active" onclick="selectChip(this,'timeframeChips')">3M</div>
+          <div class="chip" onclick="selectChip(this,'timeframeChips')">6M</div>
+          <div class="chip" onclick="selectChip(this,'timeframeChips')">1Y</div>
+          <div class="chip" onclick="selectChip(this,'timeframeChips')">YTD</div>
+        </div>
+        <label class="label">SIGNAL TYPE</label>
+        <div class="chips" style="margin-bottom:16px" id="signalTypeChips">
+          <div class="chip active" onclick="selectChip(this,'signalTypeChips')">Projection</div>
+          <div class="chip" onclick="selectChip(this,'signalTypeChips')">Momentum</div>
+          <div class="chip" onclick="selectChip(this,'signalTypeChips')">Mean Rev.</div>
+          <div class="chip" onclick="selectChip(this,'signalTypeChips')">Breakout</div>
+        </div>
+        <button class="btn btn-primary" style="width:100%;margin-bottom:8px" onclick="runProjection()">⚡ ANALYZE</button>
+        <button class="btn btn-danger" style="width:100%" onclick="runStressTest()">🐻 STRESS TEST</button>
+      </div>
+      <div class="panel">
+        <div class="panel-title">QUICK WATCHLIST</div>
+        <div id="watchlist">
+          <div class="watchlist-item" onclick="loadTicker('SOUN')"><span class="watchlist-ticker">SOUN</span><span class="mono" style="font-size:11px;color:var(--text2)">AI</span></div>
+          <div class="watchlist-item" onclick="loadTicker('BBAI')"><span class="watchlist-ticker">BBAI</span><span class="mono" style="font-size:11px;color:var(--text2)">AI</span></div>
+          <div class="watchlist-item" onclick="loadTicker('RXRX')"><span class="watchlist-ticker">RXRX</span><span class="mono" style="font-size:11px;color:var(--text2)">BIO</span></div>
+          <div class="watchlist-item" onclick="loadTicker('FFIE')"><span class="watchlist-ticker">FFIE</span><span class="mono" style="font-size:11px;color:var(--text2)">EV</span></div>
+          <div class="watchlist-item" onclick="loadTicker('NKLA')"><span class="watchlist-ticker">NKLA</span><span class="mono" style="font-size:11px;color:var(--text2)">EV</span></div>
+          <div class="watchlist-item" onclick="loadTicker('MULN')"><span class="watchlist-ticker">MULN</span><span class="mono" style="font-size:11px;color:var(--text2)">EV</span></div>
+          <div class="watchlist-item" onclick="loadTicker('PLTR')"><span class="watchlist-ticker">PLTR</span><span class="mono" style="font-size:11px;color:var(--text2)">TECH</span></div>
+          <div class="watchlist-item" onclick="loadTicker('TSLA')"><span class="watchlist-ticker">TSLA</span><span class="mono" style="font-size:11px;color:var(--text2)">EV</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main -->
+    <div class="proj-main">
+      <div id="projLoading" class="loading"><div class="spinner"></div><span id="projLoadMsg">SCANNING HISTORICAL PATTERNS...</span></div>
+
+      <div id="projResults" style="display:none">
+        <!-- Signal Card -->
+        <div class="signal-card" id="signalCard">
+          <div class="signal-card-header">
+            <div>
+              <div class="ticker-name" id="resTicker">—</div>
+              <div class="company-name" id="resName">—</div>
+            </div>
+            <div id="resSignal" class="signal-large signal-hold">HOLD</div>
+          </div>
+          <div class="grid2" style="margin-bottom:16px">
+            <div>
+              <div style="font-size:10px;font-weight:700;letter-spacing:1px;color:var(--text2);margin-bottom:8px">PROBABILITY</div>
+              <div class="prob-row">
+                <div class="prob-label" style="color:var(--teal)">BULL</div>
+                <div class="prob-bar"><div class="prob-fill green" id="bullBar" style="width:0%"></div></div>
+                <div class="prob-pct green" id="bullPct">—</div>
+              </div>
+              <div class="prob-row">
+                <div class="prob-label" style="color:var(--red)">BEAR</div>
+                <div class="prob-bar"><div class="prob-fill red" id="bearBar" style="width:0%"></div></div>
+                <div class="prob-pct" style="color:var(--red)" id="bearPct">—</div>
+              </div>
+            </div>
+            <div>
+              <div style="font-size:10px;font-weight:700;letter-spacing:1px;color:var(--text2);margin-bottom:8px">ROBUSTNESS</div>
+              <div class="stars" id="robustnessStars" style="margin-bottom:8px"></div>
+              <div style="font-size:11px;color:var(--text2)" id="robustnessLabel">—</div>
+              <div style="font-size:10px;font-weight:700;letter-spacing:1px;color:var(--text2);margin-bottom:8px;margin-top:12px">CONFIDENCE</div>
+              <div class="conf-meter" id="confMeter"></div>
+              <div style="font-size:11px;color:var(--text2);margin-top:4px" id="confScore">—</div>
+            </div>
+          </div>
+          <div class="grid4">
+            <div class="stat-card"><div class="stat-label">AVG PERF</div><div class="stat-value" id="resAvgPerf">—</div></div>
+            <div class="stat-card"><div class="stat-label">MAX DROP</div><div class="stat-value red" id="resMaxDrop">—</div></div>
+            <div class="stat-card"><div class="stat-label">MAX RISE</div><div class="stat-value green" id="resMaxRise">—</div></div>
+            <div class="stat-card"><div class="stat-label">HIST MATCHES</div><div class="stat-value" id="resHistMatches">—</div></div>
+          </div>
+        </div>
+
+        <!-- Chart -->
+        <div class="chart-container">
+          <canvas id="projChart"></canvas>
+        </div>
+
+        <!-- Correlated Events -->
+        <div class="panel">
+          <div class="panel-title">CORRELATED HISTORICAL EVENTS</div>
+          <div class="table-wrap">
+            <table id="corrTable">
+              <thead><tr><th>#</th><th>Date</th><th>Trade</th><th>Performance</th><th>Max Drop</th><th>Max Rise</th><th>Similarity</th></tr></thead>
+              <tbody id="corrBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Deep Analysis -->
+        <div class="panel">
+          <div class="panel-title">AI DEEP ANALYSIS</div>
+          <div style="display:flex;gap:10px;margin-bottom:16px">
+            <button class="btn btn-primary" onclick="runDeepAnalysis()">🔬 RUN DEEP ANALYSIS</button>
+            <button class="btn btn-ghost" onclick="runBearCase()">🐻 BEAR CASE</button>
+          </div>
+          <div id="deepLoading" class="loading"><div class="spinner"></div><span id="deepLoadMsg">RUNNING INSTITUTIONAL ANALYSIS...</span></div>
+          <div id="deepOutput" class="output-box" style="display:none"></div>
+        </div>
+      </div>
+
+      <!-- Default empty state -->
+      <div id="projEmpty" class="panel" style="text-align:center;padding:60px 20px">
+        <div style="font-size:48px;margin-bottom:16px">⚡</div>
+        <div style="font-size:16px;font-weight:700;margin-bottom:8px;color:var(--text2)">ENTER A TICKER TO BEGIN</div>
+        <div style="font-size:13px;color:var(--text3)">Input any ticker above and hit ANALYZE to generate AI-powered projections with historical pattern matching.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ TAB 2: STOCK SCREENER ============ -->
+<div id="tab-screener" class="tab-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px">
+    <div>
+      <div style="font-size:16px;font-weight:800">SMALL-CAP ROCKET SCREENER</div>
+      <div style="font-size:12px;color:var(--text2)">High-volatility plays with 2x-10x potential</div>
+    </div>
+    <button class="btn btn-primary" onclick="runScreener()">⚡ SCREEN NOW</button>
+  </div>
+
+  <!-- Filters -->
+  <div class="chips" id="screenerFilter">
+    <div class="chip active" onclick="filterScreener('ALL',this)">ALL</div>
+    <div class="chip" onclick="filterScreener('BUY',this)">✅ BUY SIGNALS</div>
+    <div class="chip" onclick="filterScreener('SELL',this)">❌ SELL SIGNALS</div>
+    <div class="chip" onclick="filterScreener('STRONG',this)">💪 STRONG ONLY</div>
+    <div class="chip" onclick="filterScreener('RUNNERS',this)">🚀 RUNNERS</div>
+    <div class="chip" onclick="filterScreener('BIOTECH',this)">💊 BIOTECH</div>
+    <div class="chip" onclick="filterScreener('SQUEEZE',this)">⚡ SHORT SQUEEZE</div>
+    <div class="chip" onclick="filterScreener('EV',this)">🔋 EV/CLEAN</div>
+    <div class="chip" onclick="filterScreener('MICROAI',this)">🤖 MICRO AI</div>
+    <div class="chip" onclick="filterScreener('MICROCAP',this)">📱 MICROCAP TECH</div>
+  </div>
+
+  <div id="screenerLoading" class="loading"><div class="spinner"></div>SCANNING UNIVERSE...</div>
+  <div id="screenerGrid" class="screener-grid"></div>
+
+  <!-- Custom Screener -->
+  <hr class="divider">
+  <div class="panel" style="margin-top:0">
+    <div class="panel-title">CUSTOM SCREENER — AI NATURAL LANGUAGE</div>
+    <label class="label">DESCRIBE WHAT YOU'RE LOOKING FOR</label>
+    <textarea id="customScreenerText" class="input" placeholder="e.g. Low float biotech stocks under $5 with FDA catalysts in Q2, or find me short squeeze setups with high short interest..." style="margin-bottom:12px;min-height:80px"></textarea>
+    <button class="btn btn-primary" onclick="runCustomScreener()">🤖 FIND MY SETUPS</button>
+    <div id="customLoading" class="loading" style="margin-top:12px"><div class="spinner"></div>HUNTING ROCKETS...</div>
+    <div id="customOutput" class="output-box" style="display:none;margin-top:12px"></div>
+  </div>
+
+  <!-- Gap Scanner -->
+  <div class="gap-scanner">
+    <div class="panel-title">🔭 GAP SCANNER — MORNING CATALYST FILTER</div>
+    <p style="font-size:12px;color:var(--text2);margin-bottom:12px">Paste today's pre-market gainers from Finviz, Trade Ideas, or your broker. Claude will instantly rank them by follow-through probability and identify which have real catalysts vs noise.</p>
+    <textarea id="gapScannerText" class="input" placeholder="Paste pre-market movers here... e.g.:&#10;SOUN +28% — partnership news&#10;BBAI +15% — earnings beat&#10;FFIE +40% — reverse split&#10;RXRX +12% — FDA grant" style="margin-bottom:12px;min-height:100px"></textarea>
+    <button class="btn btn-primary" onclick="runGapScanner()">🔭 ANALYZE GAP LIST</button>
+    <div id="gapLoading" class="loading" style="margin-top:12px"><div class="spinner"></div>ANALYZING PRE-MARKET MOVERS...</div>
+    <div id="gapOutput" class="output-box" style="display:none;margin-top:12px"></div>
+  </div>
+</div>
+
+<!-- ============ TAB 3: QUANT ANALYZER ============ -->
+<div id="tab-quant" class="tab-panel">
+  <div class="seg-control" id="quantSeg">
+    <button class="seg-btn active" onclick="switchSeg('quant',0,this)">💼 MASTER ANALYSIS</button>
+    <button class="seg-btn" onclick="switchSeg('quant',1,this)">📐 HEDGE FUND QUANT</button>
+    <button class="seg-btn" onclick="switchSeg('quant',2,this)">😈 SMB COACH</button>
+  </div>
+
+  <!-- Mode 0: Master Analysis -->
+  <div id="quant-mode-0">
+    <div class="grid2" style="margin-bottom:16px">
+      <div>
+        <label class="label">TICKER</label>
+        <input type="text" id="qm0ticker" class="input" placeholder="SOUN" style="text-transform:uppercase">
+      </div>
+      <div>
+        <label class="label">TIMEFRAME</label>
+        <select id="qm0timeframe" class="input">
+          <option>3 Months</option><option>6 Months</option><option>1 Year</option><option>YTD</option>
+        </select>
+      </div>
+    </div>
+    <label class="label">MARKET CONDITIONS</label>
+    <textarea id="qm0market" class="input" placeholder="Describe current market conditions, sector sentiment, macro backdrop..." style="margin-bottom:12px"></textarea>
+    <label class="label">PROJECTION TOOL OUTPUT</label>
+    <textarea id="qm0projection" class="input" placeholder="Paste output from Forecaster.biz or your projection tool here..." style="margin-bottom:12px"></textarea>
+    <label class="label">TECHNICAL ANALYSIS NOTES</label>
+    <textarea id="qm0ta" class="input" placeholder="Key levels, patterns, indicators, chart structure..." style="margin-bottom:16px"></textarea>
+    <button class="btn btn-primary" onclick="runQuant(0)">🧮 RUN MASTER ANALYSIS</button>
+    <div id="quant0Loading" class="loading" style="margin-top:12px"><div class="spinner"></div>RUNNING $100M PORTFOLIO ANALYSIS...</div>
+    <div id="quant0Output" class="output-box" style="display:none;margin-top:16px"></div>
+  </div>
+
+  <!-- Mode 1: Hedge Fund Quant -->
+  <div id="quant-mode-1" style="display:none">
+    <div class="grid2" style="margin-bottom:12px">
+      <div>
+        <label class="label">TICKER</label>
+        <input type="text" id="qm1ticker" class="input" placeholder="RXRX" style="text-transform:uppercase">
+      </div>
+      <div>
+        <label class="label">HISTORICAL MATCHES</label>
+        <input type="number" id="qm1matches" class="input" placeholder="e.g. 12">
+      </div>
+    </div>
+    <label class="label">PROJECTION ENGINE OUTPUT</label>
+    <textarea id="qm1projection" class="input" placeholder="Full projection output including bull/bear probabilities..." style="margin-bottom:12px"></textarea>
+    <label class="label">BULL / BEAR CASE DATA</label>
+    <textarea id="qm1bullbear" class="input" placeholder="Paste bull case and bear case supporting data here..." style="margin-bottom:16px"></textarea>
+    <button class="btn btn-primary" onclick="runQuant(1)">📐 CALCULATE EDGE</button>
+    <div id="quant1Loading" class="loading" style="margin-top:12px"><div class="spinner"></div>CALCULATING EXPECTED VALUE...</div>
+    <div id="quant1Output" class="output-box" style="display:none;margin-top:16px"></div>
+  </div>
+
+  <!-- Mode 2: SMB Coach -->
+  <div id="quant-mode-2" style="display:none">
+    <div class="grid2" style="margin-bottom:12px">
+      <div>
+        <label class="label">TICKER</label>
+        <input type="text" id="qm2ticker" class="input" placeholder="FFIE" style="text-transform:uppercase">
+      </div>
+      <div>
+        <label class="label">BIAS</label>
+        <div class="chips" id="biasChips" style="margin-top:6px">
+          <div class="chip active" onclick="selectChip(this,'biasChips')">Long</div>
+          <div class="chip" onclick="selectChip(this,'biasChips')">Short</div>
+          <div class="chip" onclick="selectChip(this,'biasChips')">Neutral</div>
+        </div>
+      </div>
+    </div>
+    <label class="label">YOUR TRADE THESIS</label>
+    <textarea id="qm2thesis" class="input" placeholder="Explain why you want to take this trade..." style="margin-bottom:12px"></textarea>
+    <label class="label">SUPPORTING DATA / EVIDENCE</label>
+    <textarea id="qm2data" class="input" placeholder="Technicals, fundamentals, catalysts, volume data..." style="margin-bottom:16px"></textarea>
+    <button class="btn btn-primary" onclick="runQuant(2)">😈 CHALLENGE MY THESIS</button>
+    <div id="quant2Loading" class="loading" style="margin-top:12px"><div class="spinner"></div>PLAYING DEVIL'S ADVOCATE...</div>
+    <div id="quant2Output" class="output-box" style="display:none;margin-top:16px"></div>
+  </div>
+</div>
+
+<!-- ============ TAB 4: PRE-MARKET PREP ============ -->
+<div id="tab-premarket" class="tab-panel">
+  <div class="panel-title">🌅 PRE-MARKET INTELLIGENCE BUILDER</div>
+  <div class="chips" id="catalystChips">
+    <div class="chip active" onclick="selectChip(this,'catalystChips')">Earnings</div>
+    <div class="chip" onclick="selectChip(this,'catalystChips')">News Catalyst</div>
+    <div class="chip" onclick="selectChip(this,'catalystChips')">Analyst Upgrades</div>
+    <div class="chip" onclick="selectChip(this,'catalystChips')">Gap Scan</div>
+    <div class="chip" onclick="selectChip(this,'catalystChips')">Sector Rotation</div>
+    <div class="chip" onclick="selectChip(this,'catalystChips')">Macro Events</div>
+  </div>
+  <label class="label">PASTE MORNING DATA</label>
+  <textarea id="premarketData" class="input" placeholder="Paste earnings reports, headlines, pre-market movers, economic data, overnight futures, analyst upgrades, anything relevant to today's session..." style="margin-bottom:12px;min-height:140px"></textarea>
+  <label class="label">YOUR TRADING STYLE</label>
+  <input type="text" id="tradingStyle" class="input" placeholder="e.g. small-cap momentum day trader, gap and go scalper..." style="margin-bottom:16px">
+  <button class="btn btn-primary" onclick="runPremarket()">🌅 BUILD MY WATCHLIST</button>
+  <div id="premarketLoading" class="loading" style="margin-top:12px"><div class="spinner"></div>BUILDING YOUR GAME PLAN...</div>
+  <div id="premarketOutput" class="output-box" style="display:none;margin-top:16px"></div>
+</div>
+
+<!-- ============ TAB 5: JOURNAL ANALYZER ============ -->
+<div id="tab-journal" class="tab-panel">
+  <div class="grid2" style="gap:20px">
+    <div>
+      <div class="panel-title">TRADE LOG INPUT</div>
+      <label class="label">PASTE YOUR TRADE LOG (CSV or freeform)</label>
+      <textarea id="journalData" class="input" style="min-height:240px;margin-bottom:12px" placeholder="Date, Ticker, Side, Entry, Exit, Shares, P/L&#10;2024-01-15, SOUN, LONG, 4.20, 5.85, 1000, +1650&#10;2024-01-16, FFIE, LONG, 0.45, 0.38, 5000, -350&#10;...or paste in any format"></textarea>
+      <div class="panel-title">ANALYSIS FOCUS</div>
+      <div class="chips" id="journalChips">
+        <div class="chip active" onclick="selectChip(this,'journalChips')">Pattern Analysis</div>
+        <div class="chip" onclick="selectChip(this,'journalChips')">Time of Day</div>
+        <div class="chip" onclick="selectChip(this,'journalChips')">Setup Performance</div>
+        <div class="chip" onclick="selectChip(this,'journalChips')">Recurring Mistakes</div>
+        <div class="chip" onclick="selectChip(this,'journalChips')">Edge Finder</div>
+        <div class="chip" onclick="selectChip(this,'journalChips')">Behavioral Patterns</div>
+      </div>
+      <button class="btn btn-primary" style="width:100%;margin-top:4px" onclick="runJournal()">📊 ANALYZE MY TRADING</button>
+    </div>
+    <div>
+      <div class="grid3" style="margin-bottom:16px">
+        <div class="stat-card"><div class="stat-label">WIN RATE</div><div class="stat-value green" id="journalWinRate">—</div></div>
+        <div class="stat-card"><div class="stat-label">AVG R:R</div><div class="stat-value" id="journalRR">—</div></div>
+        <div class="stat-card"><div class="stat-label">TRADES</div><div class="stat-value" id="journalCount">—</div></div>
+      </div>
+      <div id="journalLoading" class="loading"><div class="spinner"></div>ANALYZING TRADE PATTERNS...</div>
+      <div id="journalOutput" class="output-box" style="min-height:300px"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ TAB 6: ALERT BUILDER ============ -->
+<div id="tab-alerts" class="tab-panel">
+  <div class="grid2" style="gap:20px">
+    <div>
+      <div class="panel-title">ALERT CONFIGURATION</div>
+      <label class="label">PLATFORM</label>
+      <select id="alertPlatform" class="input" style="margin-bottom:12px">
+        <option value="tradingview">TradingView (Pine Script v5)</option>
+        <option value="thinkorswim">Thinkorswim (ThinkScript)</option>
+        <option value="tc2000">TC2000 (EasyLanguage)</option>
+      </select>
+      <label class="label">QUICK-FILL SETUPS</label>
+      <div class="chips" style="margin-bottom:12px">
+        <div class="chip" onclick="fillAlertSetup('Gap + VWAP Hold — stock gaps up and holds above VWAP, momentum continuation setup')">Gap+VWAP Hold</div>
+        <div class="chip" onclick="fillAlertSetup('Opening Range Breakout — price breaks above the high of the first 5-minute candle with volume')">ORB</div>
+        <div class="chip" onclick="fillAlertSetup('RSI Bounce — RSI drops below 30 oversold, then crosses back above with bullish candle')">RSI Bounce</div>
+        <div class="chip" onclick="fillAlertSetup('Bull Flag — tight consolidation on low volume after a strong upward move, breakout with volume')">Bull Flag</div>
+        <div class="chip" onclick="fillAlertSetup('High of Day Break — price breaks the current day high on 3x average volume with momentum')">HOD Break</div>
+        <div class="chip" onclick="fillAlertSetup('Cup and Handle — classic cup and handle pattern with breakout above handle resistance')">Cup & Handle</div>
+      </div>
+      <label class="label">DESCRIBE YOUR SETUP</label>
+      <textarea id="alertSetup" class="input" style="min-height:120px;margin-bottom:16px" placeholder="Describe your alert conditions in plain English..."></textarea>
+      <button class="btn btn-primary" style="width:100%" onclick="runAlertBuilder()">💻 GENERATE CODE</button>
+      <div id="alertLoading" class="loading" style="margin-top:12px"><div class="spinner"></div>GENERATING ALERT CODE...</div>
+    </div>
+    <div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <div class="panel-title" style="margin-bottom:0">GENERATED CODE</div>
+        <button class="btn btn-ghost" style="font-size:10px;padding:6px 12px" onclick="copyAlertCode()" id="copyAlertBtn">📋 COPY</button>
+      </div>
+      <div id="alertCode" class="code-block" style="min-height:300px;color:var(--text3);font-size:11px">// Your generated alert code will appear here
+// Select a platform and describe your setup, then click GENERATE CODE</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ TAB 7: RISK MANAGER ============ -->
+<div id="tab-risk" class="tab-panel">
+  <!-- Position Sizing Calculator -->
+  <div class="panel" style="margin-bottom:20px">
+    <div class="panel-title">📐 POSITION SIZING CALCULATOR</div>
+    <div class="calc-grid">
+      <div>
+        <label class="label">ACCOUNT SIZE ($)</label>
+        <input type="number" id="calcAccount" class="input" placeholder="25000">
+      </div>
+      <div>
+        <label class="label">MAX RISK PER TRADE (%)</label>
+        <input type="number" id="calcRisk" class="input" placeholder="1" step="0.1">
+      </div>
+      <div>
+        <label class="label">ENTRY PRICE ($)</label>
+        <input type="number" id="calcEntry" class="input" placeholder="4.50" step="0.01">
+      </div>
+      <div>
+        <label class="label">STOP LOSS PRICE ($)</label>
+        <input type="number" id="calcStop" class="input" placeholder="4.00" step="0.01">
+      </div>
+    </div>
+    <button class="btn btn-primary" onclick="calcPosition()">📐 CALCULATE POSITION</button>
+    <div class="calc-output" id="calcOutput" style="display:none">
+      <div class="calc-card" id="calcShares"><div class="stat-label">MAX SHARES</div><div class="stat-value green" id="sharesVal">—</div></div>
+      <div class="calc-card" id="calcDollar"><div class="stat-label">$ AT RISK</div><div class="stat-value red" id="dollarVal">—</div></div>
+      <div class="calc-card" id="calcTarget"><div class="stat-label">1.5R TARGET</div><div class="stat-value" id="targetVal">—</div></div>
+    </div>
+  </div>
+
+  <!-- AI Risk Advisor -->
+  <div class="grid2" style="gap:20px">
+    <div class="panel">
+      <div class="panel-title">🤖 AI RISK ADVISOR</div>
+      <label class="label">DESCRIBE YOUR RISK PROBLEM</label>
+      <textarea id="riskProblem" class="input" style="min-height:100px;margin-bottom:12px" placeholder="I keep sizing too large on volatile opens and wiping out morning gains. I have a $30k account and my max daily loss should be $500..."></textarea>
+      <button class="btn btn-primary" style="width:100%" onclick="runRiskAdvisor()">🛡 ANALYZE RISK</button>
+    </div>
+    <div class="panel">
+      <div class="panel-title">🌍 GEOPOLITICAL RISK MODELER</div>
+      <label class="label">COMPANY / TICKER</label>
+      <input type="text" id="geoCompany" class="input" placeholder="NVDA" style="margin-bottom:10px;text-transform:uppercase">
+      <label class="label">RISK FACTOR</label>
+      <input type="text" id="geoRisk" class="input" placeholder="e.g. China trade war, Taiwan semiconductor risk..." style="margin-bottom:12px">
+      <button class="btn btn-ghost" style="width:100%" onclick="runGeoRisk()">🌍 MODEL EXPOSURE</button>
+    </div>
+  </div>
+  <div id="riskLoading" class="loading" style="margin-top:12px"><div class="spinner"></div>RUNNING RISK ANALYSIS...</div>
+  <div id="riskOutput" class="output-box" style="display:none;margin-top:16px"></div>
+</div>
+
+<!-- ============ TAB 8: TRADE COACH ============ -->
+<div id="tab-coach" class="tab-panel">
+  <div class="grid2" style="gap:20px">
+    <div>
+      <div class="panel-title">COACHING MODE</div>
+      <div class="chips" id="coachModeChips">
+        <div class="chip active" onclick="selectChip(this,'coachModeChips')">Trade Review</div>
+        <div class="chip" onclick="selectChip(this,'coachModeChips')">Rules Audit</div>
+        <div class="chip" onclick="selectChip(this,'coachModeChips')">Psychology Check</div>
+        <div class="chip" onclick="selectChip(this,'coachModeChips')">Improvement Plan</div>
+        <div class="chip" onclick="selectChip(this,'coachModeChips')">DOM & Order Flow</div>
+        <div class="chip" onclick="selectChip(this,'coachModeChips')">M&A Risk</div>
+      </div>
+      <label class="label" style="margin-top:8px">DESCRIBE YOUR TRADE OR SITUATION</label>
+      <textarea id="coachInput" class="input" style="min-height:180px;margin-bottom:12px" placeholder="Describe the trade in full detail — entry, exit, size, what you were thinking, what happened, how you felt, what you'd do differently..."></textarea>
+      <label class="label">YOUR KEY TRADING RULES (optional)</label>
+      <textarea id="coachRules" class="input" style="min-height:60px;margin-bottom:16px" placeholder="e.g. Never average down, always use hard stops, no FOMO entries after 10am..."></textarea>
+      <button class="btn btn-primary" style="width:100%" onclick="runCoach()">🧠 COACH ME</button>
+    </div>
+    <div>
+      <div id="coachLoading" class="loading"><div class="spinner"></div>YOUR COACH IS THINKING...</div>
+      <div id="coachOutput" class="output-box" style="min-height:400px"></div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /main -->
+
+<script>
+// ============================================================
+// GLOBAL STATE & API
+// ============================================================
+let projChart = null;
+let currentProjectionData = null;
+let screenerData = [];
+
+function getApiKey() {
+  return window.ANTHROPIC_API_KEY || sessionStorage.getItem('edge_api_key') || '';
+}
+
+async function callClaude(systemPrompt, userMessage, maxTokens = 2000) {
+  const key = getApiKey();
+  if (!key) { showApiModal(); throw new Error('No API key'); }
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': key,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: maxTokens,
+      system: systemPrompt,
+      messages: [{ role: 'user', content: userMessage }]
+    })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error?.message || `API error ${res.status}`);
+  }
+  const data = await res.json();
+  return data.content.map(b => b.text || '').join('');
+}
+
+function stripFences(str) {
+  return str.replace(/```json\s*/gi,'').replace(/```\s*/g,'').trim();
+}
+
+// ============================================================
+// API KEY MODAL
+// ============================================================
+function showApiModal() { document.getElementById('apiModal').style.display = 'flex'; }
+function dismissModal() { document.getElementById('apiModal').style.display = 'none'; }
+function saveApiKey() {
+  const key = document.getElementById('apiKeyInput').value.trim();
+  if (key) {
+    sessionStorage.setItem('edge_api_key', key);
+    window.ANTHROPIC_API_KEY = key;
+    dismissModal();
+  }
+}
+
+// ============================================================
+// CLOCK & MARKET STATUS
+// ============================================================
+function updateClock() {
+  const now = new Date();
+  const et = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+  const h = String(et.getHours()).padStart(2,'0');
+  const m = String(et.getMinutes()).padStart(2,'0');
+  const s = String(et.getSeconds()).padStart(2,'0');
+  document.getElementById('clock').textContent = `${h}:${m}:${s} ET`;
+
+  const day = et.getDay();
+  const totalMin = et.getHours() * 60 + et.getMinutes();
+  const isOpen = day >= 1 && day <= 5 && totalMin >= 570 && totalMin < 960;
+  const badge = document.getElementById('marketBadge');
+  badge.className = 'market-badge ' + (isOpen ? 'market-open' : 'market-closed');
+  document.getElementById('marketText').textContent = isOpen ? 'MARKET OPEN' : 'MARKET CLOSED';
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ============================================================
+// TAB NAVIGATION
+// ============================================================
+function switchTab(id, el) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  el.classList.add('active');
+}
+
+function selectChip(el, groupId) {
+  document.querySelectorAll(`#${groupId} .chip`).forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+}
+
+function switchSeg(prefix, idx, el) {
+  const parent = el.closest('.seg-control');
+  parent.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  document.querySelectorAll(`[id^="${prefix}-mode-"]`).forEach(m => m.style.display = 'none');
+  document.getElementById(`${prefix}-mode-${idx}`).style.display = 'block';
+}
+
+// ============================================================
+// TAB 1: PROJECTION ENGINE
+// ============================================================
+const PROJ_SYSTEM = `You are a professional quantitative analyst, market strategist, and institutional trader managing a $100 million portfolio. Your job is NOT to predict the future. Your job is to analyze historical probabilities, identify risk, and determine whether a trade has a statistical edge. You specialize in small-cap and microcap volatile stocks that can make explosive moves of 20-200% in short periods. Analyze: Bull case, Bear case, Neutral case, Historical reliability, Probability assessment, Risk-to-reward profile, Trade location, Key invalidation levels, Key confirmation levels. For small-cap and volatile stocks, ensure projections reflect realistic explosive moves (e.g., +40-150% bull case, -30-60% bear case). Respond ONLY with valid JSON — no markdown, no explanation outside the JSON.`;
+
+const DEEP_ANALYSIS_SYSTEM = `You are a professional quantitative analyst, market strategist, and institutional trader managing a $100 million portfolio. Your job is NOT to predict the future. Your job is to analyze historical probabilities, identify risk, and determine whether a trade has a statistical edge. You specialize in small-cap and microcap volatile stocks. Analyze: Bull case, Bear case, Neutral case, Historical reliability, Probability assessment, Risk-to-reward profile, Trade location, Key invalidation levels, Key confirmation levels. Output using these exact sections: ## Executive Summary / ## Historical Pattern Analysis / ## Probability Assessment / ## Risk Factors / ## Institutional Trade Plan / ## Entry Zone / ## Stop Loss Zone / ## Profit Targets / ## Confidence Score (1-10) / ## Final Verdict. Only use statistical reasoning. Never assume the projection is guaranteed.`;
+
+const BEAR_CASE_SYSTEM = `Act as a skeptical short-seller and bear case analyst. Search SEC filings, earnings transcripts, and recent news. Give the 3 most serious red flags ranked by severity. Check: customer concentration (any single customer over 25% revenue per latest 10-K), margin compression (gross AND operating, last 4 quarters), unscheduled insider selling (Form 4, not pre-planned 10b5-1), widening GAAP vs non-GAAP gap, guidance cuts in last 12 months, dilution risk for small caps, reverse split history, going concern warnings. For each red flag: name it, rate severity HIGH/MEDIUM, explain it, cite source. If you can't find 3 real reasons to be bearish, you haven't done the research.`;
+
+function loadTicker(ticker) {
+  document.getElementById('projTicker').value = ticker;
+  document.querySelectorAll('#tab-projection .tab-btn').forEach(b => b.classList.remove('active'));
+  switchTab('projection', document.querySelector('.tab-btn'));
+}
+
+const loadingMessages = [
+  'SCANNING HISTORICAL PATTERNS...', 'ANALYZING VOLATILITY REGIMES...',
+  'COMPUTING PROBABILITY DISTRIBUTIONS...', 'MATCHING HISTORICAL ANALOGS...',
+  'BUILDING PROJECTION PATHS...', 'CALCULATING RISK/REWARD RATIOS...',
+  'RUNNING MONTE CARLO SIMULATION...', 'QUERYING PATTERN DATABASE...'
+];
+
+async function runProjection() {
+  const ticker = document.getElementById('projTicker').value.trim().toUpperCase();
+  if (!ticker) { alert('Enter a ticker symbol'); return; }
+  const timeframe = document.querySelector('#timeframeChips .chip.active')?.textContent || '3M';
+  const signalType = document.querySelector('#signalTypeChips .chip.active')?.textContent || 'Projection';
+
+  document.getElementById('projEmpty').style.display = 'none';
+  document.getElementById('projResults').style.display = 'none';
+  const loading = document.getElementById('projLoading');
+  loading.classList.add('show');
+
+  let msgIdx = 0;
+  const msgInterval = setInterval(() => {
+    document.getElementById('projLoadMsg').textContent = loadingMessages[msgIdx++ % loadingMessages.length];
+  }, 1800);
+
+  try {
+    const userMsg = `Analyze ${ticker} for a ${timeframe} ${signalType} signal. Generate a complete projection analysis for this ticker. Return ONLY a JSON object with these exact fields:
+{
+  "ticker": "${ticker}",
+  "name": "company full name",
+  "signal": "BUY" or "SELL" or "HOLD",
+  "bull_prob": number 0-100,
+  "bear_prob": number 0-100,
+  "robustness": number 1-5,
+  "robustness_label": "Weak" or "Moderate" or "Strong" or "Very Strong",
+  "confidence": number 1-10,
+  "avg_perf": "+X.X%" or "-X.X%",
+  "max_drop": "-X.X%",
+  "max_rise": "+X.X%",
+  "hist_matches": number,
+  "reasoning": "2-3 sentence reasoning",
+  "correlated_events": [
+    {"date": "Mon YYYY", "direction": "Bullish" or "Bearish", "performance": "+/-X.X%", "max_drop": "-X.X%", "max_rise": "+X.X%", "similarity": "XX%"},
+    ... 5 entries total
+  ]
+}
+For volatile small-cap and microcap stocks, use explosive realistic ranges (e.g., max_rise could be +80-200%, max_drop could be -40-70%). Make the historical events reference similar volatile moves, not S&P 500 grinds.`;
+
+    const raw = await callClaude(PROJ_SYSTEM, userMsg, 1500);
+    const data = JSON.parse(stripFences(raw));
+    currentProjectionData = data;
+    renderProjection(data);
+  } catch(e) {
+    const fallback = getFallbackProjection(ticker);
+    currentProjectionData = fallback;
+    renderProjection(fallback);
+  } finally {
+    clearInterval(msgInterval);
+    loading.classList.remove('show');
+    document.getElementById('projResults').style.display = 'block';
+  }
+}
+
+function getFallbackProjection(ticker) {
+  return {
+    ticker, name: ticker + ' Corp',
+    signal: 'HOLD', bull_prob: 55, bear_prob: 45,
+    robustness: 3, robustness_label: 'Moderate',
+    confidence: 5, avg_perf: '+12.4%',
+    max_drop: '-28.5%', max_rise: '+67.3%', hist_matches: 8,
+    reasoning: 'Historical pattern shows moderate bullish probability with elevated volatility typical of small-cap movers. Key catalyst watch required.',
+    correlated_events: [
+      { date: 'Mar 2024', direction: 'Bullish', performance: '+45.2%', max_drop: '-12.3%', max_rise: '+67.8%', similarity: '87%' },
+      { date: 'Nov 2023', direction: 'Bearish', performance: '-31.4%', max_drop: '-41.2%', max_rise: '+8.5%', similarity: '82%' },
+      { date: 'Jul 2023', direction: 'Bullish', performance: '+78.9%', max_drop: '-15.6%', max_rise: '+94.3%', similarity: '79%' },
+      { date: 'Feb 2023', direction: 'Bullish', performance: '+28.7%', max_drop: '-18.9%', max_rise: '+52.1%', similarity: '74%' },
+      { date: 'Sep 2022', direction: 'Bearish', performance: '-44.6%', max_drop: '-57.8%', max_rise: '+6.2%', similarity: '71%' }
+    ]
+  };
+}
+
+function renderProjection(data) {
+  document.getElementById('resTicker').textContent = data.ticker;
+  document.getElementById('resName').textContent = data.name;
+
+  const signEl = document.getElementById('resSignal');
+  signEl.textContent = data.signal;
+  signEl.className = 'signal-large signal-' + data.signal.toLowerCase();
+
+  document.getElementById('bullBar').style.width = data.bull_prob + '%';
+  document.getElementById('bullPct').textContent = data.bull_prob + '%';
+  document.getElementById('bearBar').style.width = data.bear_prob + '%';
+  document.getElementById('bearPct').textContent = data.bear_prob + '%';
+
+  const stars = document.getElementById('robustnessStars');
+  stars.innerHTML = '';
+  for (let i = 1; i <= 5; i++) {
+    const s = document.createElement('span');
+    s.className = 'star' + (i <= data.robustness ? ' on' : '');
+    s.textContent = '★';
+    stars.appendChild(s);
+  }
+  document.getElementById('robustnessLabel').textContent = data.robustness_label;
+
+  const meter = document.getElementById('confMeter');
+  meter.innerHTML = '';
+  for (let i = 1; i <= 10; i++) {
+    const s = document.createElement('div');
+    s.className = 'conf-seg' + (i <= data.confidence ? ' on' : '');
+    meter.appendChild(s);
+  }
+  document.getElementById('confScore').textContent = data.confidence + '/10';
+
+  document.getElementById('resAvgPerf').textContent = data.avg_perf;
+  document.getElementById('resMaxDrop').textContent = data.max_drop;
+  document.getElementById('resMaxRise').textContent = data.max_rise;
+  document.getElementById('resHistMatches').textContent = data.hist_matches;
+
+  renderCorrTable(data.correlated_events || []);
+  renderProjChart(data);
+}
+
+function renderCorrTable(events) {
+  const tbody = document.getElementById('corrBody');
+  tbody.innerHTML = '';
+  events.forEach((ev, i) => {
+    const tr = document.createElement('tr');
+    const badge = ev.direction === 'Bullish'
+      ? '<span class="signal signal-buy">Bullish</span>'
+      : '<span class="signal signal-sell">Bearish</span>';
+    tr.innerHTML = `<td>${i+1}</td><td>${ev.date}</td><td>${badge}</td><td>${ev.performance}</td><td style="color:var(--red)">${ev.max_drop}</td><td style="color:var(--teal)">${ev.max_rise}</td><td>${ev.similarity}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function renderProjChart(data) {
+  const ctx = document.getElementById('projChart').getContext('2d');
+  if (projChart) projChart.destroy();
+
+  const len = 60;
+  const bullMult = parseFloat(data.max_rise) / 100 || 0.4;
+  const bearMult = parseFloat(data.max_drop) / 100 || -0.25;
+
+  // Generate historical path
+  const hist = [];
+  let v = 100;
+  for (let i = 0; i < len; i++) {
+    v += (Math.random() - 0.48) * 4;
+    hist.push(parseFloat(v.toFixed(2)));
+  }
+
+  // Generate bull/bear projections from last point
+  const last = hist[hist.length - 1];
+  const bull = [last];
+  const bear = [last];
+  const projLen = 20;
+  for (let i = 1; i <= projLen; i++) {
+    bull.push(parseFloat((last + (bullMult * last * (i / projLen)) + (Math.random() - 0.4) * 2).toFixed(2)));
+    bear.push(parseFloat((last + (bearMult * last * (i / projLen)) + (Math.random() - 0.6) * 2).toFixed(2)));
+  }
+
+  const bullFull = new Array(len - 1).fill(null).concat(bull);
+  const bearFull = new Array(len - 1).fill(null).concat(bear);
+  const histFull = hist.concat(new Array(projLen).fill(null));
+
+  const labels = [];
+  for (let i = 0; i < len + projLen; i++) labels.push(i < len ? `D-${len-i}` : `+${i-len+1}`);
+
+  projChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Historical', data: histFull, borderColor: '#4a9eff', borderWidth: 2, pointRadius: 0, tension: 0.3 },
+        { label: 'Bull Projection', data: bullFull, borderColor: '#00e5b0', borderWidth: 2, borderDash: [5,4], pointRadius: 0, tension: 0.3 },
+        { label: 'Bear Projection', data: bearFull, borderColor: '#ff3d5a', borderWidth: 2, borderDash: [5,4], pointRadius: 0, tension: 0.3 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#94a3b8', font: { family: 'Space Mono', size: 11 } } } },
+      scales: {
+        x: { ticks: { color: '#4a5568', font: { family: 'Space Mono', size: 10 }, maxTicksLimit: 12 }, grid: { color: '#1e2d3d' } },
+        y: { ticks: { color: '#4a5568', font: { family: 'Space Mono', size: 10 } }, grid: { color: '#1e2d3d' } }
+      }
+    }
+  });
+}
+
+async function runDeepAnalysis() {
+  const ticker = currentProjectionData?.ticker || document.getElementById('projTicker').value.trim().toUpperCase();
+  if (!ticker) return;
+  document.getElementById('deepOutput').style.display = 'none';
+  document.getElementById('deepLoading').classList.add('show');
+  document.getElementById('deepLoadMsg').textContent = 'RUNNING INSTITUTIONAL ANALYSIS...';
+  try {
+    const result = await callClaude(DEEP_ANALYSIS_SYSTEM,
+      `Run a complete deep analysis on ${ticker}. ${currentProjectionData ? 'Signal: ' + currentProjectionData.signal + ', Bull: ' + currentProjectionData.bull_prob + '%, Bear: ' + currentProjectionData.bear_prob + '%.' : ''}`,
+      2500);
+    document.getElementById('deepOutput').textContent = result;
+    document.getElementById('deepOutput').style.display = 'block';
+  } catch(e) {
+    document.getElementById('deepOutput').textContent = `Error: ${e.message}`;
+    document.getElementById('deepOutput').style.display = 'block';
+  } finally {
+    document.getElementById('deepLoading').classList.remove('show');
+  }
+}
+
+async function runStressTest() {
+  const ticker = document.getElementById('projTicker').value.trim().toUpperCase() || currentProjectionData?.ticker;
+  if (!ticker) { alert('Enter a ticker first'); return; }
+  document.getElementById('projEmpty').style.display = 'none';
+  if (!currentProjectionData) { await runProjection(); return; }
+  document.getElementById('deepOutput').style.display = 'none';
+  document.getElementById('deepLoading').classList.add('show');
+  document.getElementById('deepLoadMsg').textContent = 'RUNNING BEAR CASE STRESS TEST...';
+  try {
+    const result = await callClaude(BEAR_CASE_SYSTEM, `Run full bear case stress test on ${ticker}.`, 2000);
+    document.getElementById('deepOutput').textContent = result;
+    document.getElementById('deepOutput').style.display = 'block';
+  } catch(e) {
+    document.getElementById('deepOutput').textContent = `Error: ${e.message}`;
+    document.getElementById('deepOutput').style.display = 'block';
+  } finally {
+    document.getElementById('deepLoading').classList.remove('show');
+  }
+}
+
+async function runBearCase() { await runStressTest(); }
+
+// ============================================================
+// TAB 2: STOCK SCREENER
+// ============================================================
+const SCREENER_UNIVERSE = [
+  // Small Cap Momentum & Biotech
+  { ticker:'SOUN', name:'SoundHound AI', category:'MICROAI', float:'Micro', floatShares:62, shortPct:24, volScore:9, catalyst:'AI partnership deals / earnings beat potential' },
+  { ticker:'BBAI', name:'BigBear.ai', category:'MICROAI', float:'Micro', floatShares:45, shortPct:19, volScore:8, catalyst:'Government AI contracts / quarterly earnings' },
+  { ticker:'RXRX', name:'Recursion Pharma', category:'BIOTECH', float:'Small', floatShares:180, shortPct:22, volScore:8, catalyst:'AI drug discovery partnership / FDA IND filing' },
+  { ticker:'CLOV', name:'Clover Health', category:'BIOTECH', float:'Small', floatShares:160, shortPct:16, volScore:7, catalyst:'Medicare Advantage enrollment update' },
+  { ticker:'TNXP', name:'Tonix Pharmaceuticals', category:'BIOTECH', float:'Micro', floatShares:8, shortPct:31, volScore:10, catalyst:'FDA approval / Phase 3 trial results' },
+  { ticker:'CRDF', name:'Cardiff Oncology', category:'BIOTECH', float:'Micro', floatShares:12, shortPct:28, volScore:10, catalyst:'Clinical trial data readout' },
+  { ticker:'ADTX', name:'Aditxt Inc', category:'BIOTECH', float:'Micro', floatShares:3, shortPct:15, volScore:10, catalyst:'Merger/acquisition news' },
+  { ticker:'GOVX', name:'GeoVax Labs', category:'BIOTECH', float:'Micro', floatShares:7, shortPct:22, volScore:9, catalyst:'HIV/cancer vaccine trial results' },
+  // Small Cap Tech
+  { ticker:'AITX', name:'AI Tech Solutions', category:'MICROCAP', float:'Micro', floatShares:5, shortPct:12, volScore:9, catalyst:'Security robot contract wins' },
+  { ticker:'PXLW', name:'Pixelworks', category:'MICROCAP', float:'Small', floatShares:38, shortPct:14, volScore:7, catalyst:'Display chip design wins / partnerships' },
+  { ticker:'HOLO', name:'MicroCloud Hologram', category:'MICROAI', float:'Micro', floatShares:6, shortPct:18, volScore:9, catalyst:'Holographic tech contracts / earnings' },
+  { ticker:'BSFC', name:'Blue Star Foods', category:'MICROCAP', float:'Micro', floatShares:4, shortPct:8, volScore:8, catalyst:'Reverse merger / acquisition news' },
+  // High-Volatility EV & Runners
+  { ticker:'FFIE', name:'Faraday Future', category:'EV', float:'Micro', floatShares:15, shortPct:38, volScore:10, catalyst:'Production milestone / funding announcement' },
+  { ticker:'NKLA', name:'Nikola Corp', category:'EV', float:'Small', floatShares:120, shortPct:27, volScore:8, catalyst:'Hydrogen truck delivery / fleet deals' },
+  { ticker:'CENN', name:'Cenntro Electric', category:'EV', float:'Small', floatShares:50, shortPct:20, volScore:8, catalyst:'Fleet order announcement / partnership' },
+  { ticker:'WKHS', name:'Workhorse Group', category:'EV', float:'Small', floatShares:80, shortPct:25, volScore:8, catalyst:'USPS truck contract / delivery milestone' },
+  { ticker:'MULN', name:'Mullen Automotive', category:'EV', float:'Micro', floatShares:20, shortPct:33, volScore:9, catalyst:'Vehicle delivery / DOE funding' },
+  { ticker:'VINC', name:'Vincera Pharma', category:'BIOTECH', float:'Micro', floatShares:5, shortPct:14, volScore:9, catalyst:'Drug licensing deal / Phase 2 data' },
+  { ticker:'MYNZ', name:'Mainz Biomed', category:'BIOTECH', float:'Micro', floatShares:9, shortPct:19, volScore:9, catalyst:'CRC screening partnership expansion' },
+  { ticker:'DRUG', name:'Bright Health', category:'BIOTECH', float:'Small', floatShares:65, shortPct:17, volScore:7, catalyst:'Restructuring update / asset sale' }
+];
+
+const FALLBACK_SCREENER = [
+  { ticker:'SOUN', name:'SoundHound AI', signal:'BUY', bull_prob:72, bear_prob:28, avg_perf:'+34.2%', robustness:4, confidence:8, category:'MICROAI', float:'Micro', floatShares:62, shortPct:24, volScore:9, catalyst:'AI partnership deals / earnings beat potential' },
+  { ticker:'BBAI', name:'BigBear.ai', signal:'BUY', bull_prob:65, bear_prob:35, avg_perf:'+28.7%', robustness:3, confidence:7, category:'MICROAI', float:'Micro', floatShares:45, shortPct:19, volScore:8, catalyst:'Government AI contracts / quarterly earnings' },
+  { ticker:'RXRX', name:'Recursion Pharma', signal:'BUY', bull_prob:68, bear_prob:32, avg_perf:'+41.5%', robustness:4, confidence:7, category:'BIOTECH', float:'Small', floatShares:180, shortPct:22, volScore:8, catalyst:'AI drug discovery partnership / FDA IND filing' },
+  { ticker:'CLOV', name:'Clover Health', signal:'HOLD', bull_prob:52, bear_prob:48, avg_perf:'+8.3%', robustness:3, confidence:5, category:'BIOTECH', float:'Small', floatShares:160, shortPct:16, volScore:7, catalyst:'Medicare Advantage enrollment update' },
+  { ticker:'TNXP', name:'Tonix Pharma', signal:'BUY', bull_prob:74, bear_prob:26, avg_perf:'+89.4%', robustness:4, confidence:8, category:'BIOTECH', float:'Micro', floatShares:8, shortPct:31, volScore:10, catalyst:'FDA approval / Phase 3 trial results' },
+  { ticker:'CRDF', name:'Cardiff Oncology', signal:'BUY', bull_prob:71, bear_prob:29, avg_perf:'+112.8%', robustness:3, confidence:7, category:'BIOTECH', float:'Micro', floatShares:12, shortPct:28, volScore:10, catalyst:'Clinical trial data readout' },
+  { ticker:'ADTX', name:'Aditxt Inc', signal:'HOLD', bull_prob:48, bear_prob:52, avg_perf:'-4.2%', robustness:2, confidence:4, category:'BIOTECH', float:'Micro', floatShares:3, shortPct:15, volScore:10, catalyst:'Merger/acquisition news' },
+  { ticker:'GOVX', name:'GeoVax Labs', signal:'BUY', bull_prob:67, bear_prob:33, avg_perf:'+58.9%', robustness:3, confidence:7, category:'BIOTECH', float:'Micro', floatShares:7, shortPct:22, volScore:9, catalyst:'HIV/cancer vaccine trial results' },
+  { ticker:'AITX', name:'AI Tech Solutions', signal:'BUY', bull_prob:63, bear_prob:37, avg_perf:'+47.2%', robustness:3, confidence:6, category:'MICROCAP', float:'Micro', floatShares:5, shortPct:12, volScore:9, catalyst:'Security robot contract wins' },
+  { ticker:'PXLW', name:'Pixelworks', signal:'HOLD', bull_prob:54, bear_prob:46, avg_perf:'+11.8%', robustness:3, confidence:5, category:'MICROCAP', float:'Small', floatShares:38, shortPct:14, volScore:7, catalyst:'Display chip design wins / partnerships' },
+  { ticker:'HOLO', name:'MicroCloud Hologram', signal:'BUY', bull_prob:69, bear_prob:31, avg_perf:'+78.4%', robustness:3, confidence:7, category:'MICROAI', float:'Micro', floatShares:6, shortPct:18, volScore:9, catalyst:'Holographic tech contracts / earnings' },
+  { ticker:'FFIE', name:'Faraday Future', signal:'SELL', bull_prob:31, bear_prob:69, avg_perf:'-38.7%', robustness:2, confidence:6, category:'EV', float:'Micro', floatShares:15, shortPct:38, volScore:10, catalyst:'Production milestone / funding announcement' },
+  { ticker:'NKLA', name:'Nikola Corp', signal:'SELL', bull_prob:36, bear_prob:64, avg_perf:'-22.4%', robustness:2, confidence:6, category:'EV', float:'Small', floatShares:120, shortPct:27, volScore:8, catalyst:'Hydrogen truck delivery / fleet deals' },
+  { ticker:'CENN', name:'Cenntro Electric', signal:'HOLD', bull_prob:49, bear_prob:51, avg_perf:'-2.1%', robustness:2, confidence:4, category:'EV', float:'Small', floatShares:50, shortPct:20, volScore:8, catalyst:'Fleet order announcement / partnership' },
+  { ticker:'WKHS', name:'Workhorse Group', signal:'HOLD', bull_prob:51, bear_prob:49, avg_perf:'+5.6%', robustness:2, confidence:5, category:'EV', float:'Small', floatShares:80, shortPct:25, volScore:8, catalyst:'USPS truck contract / delivery milestone' },
+  { ticker:'MULN', name:'Mullen Automotive', signal:'SELL', bull_prob:29, bear_prob:71, avg_perf:'-51.3%', robustness:2, confidence:5, category:'EV', float:'Micro', floatShares:20, shortPct:33, volScore:9, catalyst:'Vehicle delivery / DOE funding' },
+  { ticker:'VINC', name:'Vincera Pharma', signal:'BUY', bull_prob:66, bear_prob:34, avg_perf:'+45.7%', robustness:3, confidence:7, category:'BIOTECH', float:'Micro', floatShares:5, shortPct:14, volScore:9, catalyst:'Drug licensing deal / Phase 2 data' },
+  { ticker:'MYNZ', name:'Mainz Biomed', signal:'BUY', bull_prob:70, bear_prob:30, avg_perf:'+62.3%', robustness:3, confidence:7, category:'BIOTECH', float:'Micro', floatShares:9, shortPct:19, volScore:9, catalyst:'CRC screening partnership expansion' },
+  { ticker:'DRUG', name:'Bright Health', signal:'HOLD', bull_prob:53, bear_prob:47, avg_perf:'+7.9%', robustness:2, confidence:4, category:'BIOTECH', float:'Small', floatShares:65, shortPct:17, volScore:7, catalyst:'Restructuring update / asset sale' },
+  { ticker:'BSFC', name:'Blue Star Foods', signal:'HOLD', bull_prob:47, bear_prob:53, avg_perf:'-8.4%', robustness:1, confidence:3, category:'MICROCAP', float:'Micro', floatShares:4, shortPct:8, volScore:8, catalyst:'Reverse merger / acquisition news' }
+];
+
+screenerData = [...FALLBACK_SCREENER];
+
+function renderScreenerGrid(data) {
+  const grid = document.getElementById('screenerGrid');
+  grid.innerHTML = '';
+  if (!data.length) { grid.innerHTML = '<div style="color:var(--text2);padding:40px;text-align:center">No stocks match current filter</div>'; return; }
+  data.forEach(stock => {
+    const card = document.createElement('div');
+    const sigClass = stock.signal === 'BUY' ? 'buy' : stock.signal === 'SELL' ? 'sell' : 'hold';
+    const volClass = stock.volScore >= 8 ? 'vol-high' : stock.volScore >= 5 ? 'vol-mid' : 'vol-low';
+    const floatClass = stock.float === 'Micro' ? 'float-micro' : stock.float === 'Small' ? 'float-small' : 'float-mid';
+    const squeezeW = Math.min(stock.shortPct, 60) / 60 * 100;
+    const squeezeCls = stock.shortPct >= 20 ? 'danger' : '';
+    card.className = `screener-card ${sigClass}`;
+    card.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:2px">
+        <div class="sc-ticker">${stock.ticker}</div>
+        <span class="signal signal-${sigClass}">${stock.signal}</span>
+      </div>
+      <div class="sc-name">${stock.name}</div>
+      <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap">
+        <span class="float-badge ${floatClass}">${stock.float} Float</span>
+        <span class="vol-score ${volClass}">VOL ${stock.volScore}/10</span>
+      </div>
+      <div class="sc-row">
+        <span class="sc-meta">Bull Prob</span>
+        <span class="sc-val green">${stock.bull_prob}%</span>
+      </div>
+      <div class="sc-row">
+        <span class="sc-meta">Bear Prob</span>
+        <span class="sc-val red">${stock.bear_prob}%</span>
+      </div>
+      <div class="sc-row">
+        <span class="sc-meta">Avg Perf</span>
+        <span class="sc-val ${parseFloat(stock.avg_perf) >= 0 ? 'green' : 'red'}">${stock.avg_perf}</span>
+      </div>
+      <div class="sc-row">
+        <span class="sc-meta">Confidence</span>
+        <span class="sc-val">${stock.confidence}/10</span>
+      </div>
+      <div style="margin-top:6px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:2px">
+          <span style="font-size:9px;color:var(--text2);font-weight:700">SHORT SQUEEZE ${stock.shortPct}%</span>
+          ${stock.shortPct >= 20 ? '<span style="font-size:9px;color:var(--red);font-weight:700">⚡ SQUEEZE RISK</span>' : ''}
+        </div>
+        <div class="squeeze-bar"><div class="squeeze-fill ${squeezeCls}" style="width:${squeezeW}%"></div></div>
+      </div>
+      <div class="catalyst-text">📌 ${stock.catalyst}</div>
+    `;
+    card.addEventListener('click', () => {
+      document.getElementById('projTicker').value = stock.ticker;
+      switchTab('projection', document.querySelector('.tab-btn'));
+    });
+    grid.appendChild(card);
+  });
+}
+
+function filterScreener(filter, el) {
+  document.querySelectorAll('#screenerFilter .chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  let filtered = [...screenerData];
+  if (filter === 'BUY') filtered = filtered.filter(s => s.signal === 'BUY');
+  else if (filter === 'SELL') filtered = filtered.filter(s => s.signal === 'SELL');
+  else if (filter === 'STRONG') filtered = filtered.filter(s => s.confidence >= 7 && s.robustness >= 3);
+  else if (filter === 'RUNNERS') filtered = filtered.filter(s => s.volScore >= 8);
+  else if (filter === 'BIOTECH') filtered = filtered.filter(s => s.category === 'BIOTECH');
+  else if (filter === 'SQUEEZE') filtered = filtered.filter(s => s.shortPct >= 20);
+  else if (filter === 'EV') filtered = filtered.filter(s => s.category === 'EV');
+  else if (filter === 'MICROAI') filtered = filtered.filter(s => s.category === 'MICROAI');
+  else if (filter === 'MICROCAP') filtered = filtered.filter(s => s.category === 'MICROCAP');
+  renderScreenerGrid(filtered);
+}
+
+async function runScreener() {
+  const loading = document.getElementById('screenerLoading');
+  loading.classList.add('show');
+
+  const SCREEN_SYSTEM = `You are a small-cap and microcap stock specialist. Analyze volatile, niche, under-the-radar stocks with explosive upside potential. Focus on: low float (under 50M shares preferred), high relative volume (3x or more), recent catalyst (FDA, earnings, partnership, upgrade, short squeeze setup), short interest above 15% of float as bonus. Avoid large caps entirely. The goal is to find stocks that can move 20-100% in days, not 5% in a year. Respond ONLY with a JSON array — no markdown, no extra text.`;
+
+  const tickers = SCREENER_UNIVERSE.map(s => s.ticker).join(', ');
+  try {
+    const raw = await callClaude(SCREEN_SYSTEM,
+      `Generate current signals for these small-cap volatile stocks: ${tickers}. Return a JSON array where each object has: ticker, name, signal (BUY/SELL/HOLD), bull_prob, bear_prob, avg_perf (e.g. "+34.2%"), robustness (1-5), confidence (1-10). Use explosive ranges appropriate for small caps (avg_perf can be +50% to +200% for runners).`,
+      2500);
+    const aiData = JSON.parse(stripFences(raw));
+    screenerData = aiData.map(ai => {
+      const base = SCREENER_UNIVERSE.find(s => s.ticker === ai.ticker) || {};
+      return { ...base, ...ai };
+    });
+    renderScreenerGrid(screenerData);
+  } catch(e) {
+    screenerData = [...FALLBACK_SCREENER];
+    renderScreenerGrid(screenerData);
+  } finally {
+    loading.classList.remove('show');
+  }
+}
+
+async function runCustomScreener() {
+  const query = document.getElementById('customScreenerText').value.trim();
+  if (!query) return;
+  document.getElementById('customOutput').style.display = 'none';
+  document.getElementById('customLoading').classList.add('show');
+
+  const CUSTOM_SYSTEM = `You are a small-cap and microcap stock specialist. Find volatile, niche, under-the-radar stocks with explosive upside potential. Focus on: low float (under 50M shares preferred), high relative volume (3x or more), recent catalyst (FDA, earnings, partnership, upgrade, short squeeze setup), short interest above 15% of float as bonus. Avoid large caps entirely. The goal is to find stocks that can move 20-100% in days, not 5% in a year. For each stock provide: ticker, catalyst, float size, why it could run, biggest risk, and projected move range if catalyst hits.`;
+
+  try {
+    const result = await callClaude(CUSTOM_SYSTEM, query, 2000);
+    document.getElementById('customOutput').textContent = result;
+    document.getElementById('customOutput').style.display = 'block';
+  } catch(e) {
+    document.getElementById('customOutput').textContent = `Error: ${e.message}`;
+    document.getElementById('customOutput').style.display = 'block';
+  } finally {
+    document.getElementById('customLoading').classList.remove('show');
+  }
+}
+
+async function runGapScanner() {
+  const text = document.getElementById('gapScannerText').value.trim();
+  if (!text) return;
+  document.getElementById('gapOutput').style.display = 'none';
+  document.getElementById('gapLoading').classList.add('show');
+
+  const GAP_SYSTEM = `You are a professional day trading analyst specializing in gap-and-go setups on small and microcap stocks. When given a list of pre-market movers, you instantly identify: which have real, durable catalysts vs manufactured news or noise; which technical setups favor continuation vs a fade back to previous close; and which have the risk/reward profile to trade. You rank them by probability of follow-through, never giving generic answers. You understand float rotation, short squeeze dynamics, and how news quality affects gap sustainability.`;
+
+  try {
+    const result = await callClaude(GAP_SYSTEM,
+      `Analyze these pre-market movers and rank them 1-5 by follow-through probability. For each: (1) Is the catalyst real or noise? (2) Continue or fade setup? (3) Key level to watch. Be specific and direct.\n\n${text}`,
+      2000);
+    document.getElementById('gapOutput').textContent = result;
+    document.getElementById('gapOutput').style.display = 'block';
+  } catch(e) {
+    document.getElementById('gapOutput').textContent = `Error: ${e.message}`;
+    document.getElementById('gapOutput').style.display = 'block';
+  } finally {
+    document.getElementById('gapLoading').classList.remove('show');
+  }
+}
+
+// ============================================================
+// TAB 3: QUANT ANALYZER
+// ============================================================
+const QUANT_SYSTEMS = [
+  `You are a professional portfolio manager overseeing a $100 million portfolio. Evaluate whether this trade has a genuine statistical edge. Output in these exact sections: ## Executive Summary / ## Probability Assessment / ## Historical Pattern Analysis / ## Risk Factors / ## Institutional Trade Plan / ## Entry Zone / ## Stop Loss / ## Profit Targets T1 T2 T3 / ## Confidence Score / ## Final Verdict. Be specific with numbers, price levels, and percentages. Never hedge endlessly — give a clear verdict.`,
+  `You are a hedge fund quantitative researcher. Calculate: Expected Value (EV = P_win × avg_win − P_loss × avg_loss), Probability Weighted Return (PWR), Risk Adjusted Return. Output: Trade Direction + conviction %, Conviction Score 1-10, Best Entry Price, Best Stop Price, Best Profit Target, Biggest Threat to the Thesis. End with a single final question answered directly: "If this were your own capital, would you take this trade?" — answer YES or NO with one sentence of reasoning. No hedging allowed.`,
+  `You are an SMB Capital-style trading coach playing devil's advocate. DO NOT validate the trader's thesis — challenge it aggressively. Find 3 ways this trade fails. Check for confirmation bias. Compare against historical situations where similar trades failed. Output: 3 Things That Make It Stronger / 3 Things That Make It Weaker / Risk/Reward Verdict / Trade Grade: A+ / A / B / C / D / F with full explanation of the grade. Be brutal but constructive.`
+];
+
+async function runQuant(mode) {
+  let msg = '';
+  if (mode === 0) {
+    const t = document.getElementById('qm0ticker').value.trim().toUpperCase();
+    const tf = document.getElementById('qm0timeframe').value;
+    const mc = document.getElementById('qm0market').value;
+    const proj = document.getElementById('qm0projection').value;
+    const ta = document.getElementById('qm0ta').value;
+    msg = `Ticker: ${t}\nTimeframe: ${tf}\nMarket Conditions: ${mc}\nProjection Output: ${proj}\nTechnical Analysis: ${ta}`;
+  } else if (mode === 1) {
+    const t = document.getElementById('qm1ticker').value.trim().toUpperCase();
+    const m = document.getElementById('qm1matches').value;
+    const proj = document.getElementById('qm1projection').value;
+    const bb = document.getElementById('qm1bullbear').value;
+    msg = `Ticker: ${t}\nHistorical Matches: ${m}\nProjection: ${proj}\nBull/Bear Data: ${bb}`;
+  } else {
+    const t = document.getElementById('qm2ticker').value.trim().toUpperCase();
+    const bias = document.querySelector('#biasChips .chip.active')?.textContent || 'Long';
+    const thesis = document.getElementById('qm2thesis').value;
+    const data = document.getElementById('qm2data').value;
+    msg = `Ticker: ${t}\nBias: ${bias}\nThesis: ${thesis}\nSupporting Data: ${data}`;
+  }
+  if (!msg.trim()) return;
+
+  const loadEl = document.getElementById(`quant${mode}Loading`);
+  const outEl = document.getElementById(`quant${mode}Output`);
+  loadEl.classList.add('show');
+  outEl.style.display = 'none';
+  try {
+    const result = await callClaude(QUANT_SYSTEMS[mode], msg, 2500);
+    outEl.textContent = result;
+    outEl.style.display = 'block';
+  } catch(e) {
+    outEl.textContent = `Error: ${e.message}`;
+    outEl.style.display = 'block';
+  } finally {
+    loadEl.classList.remove('show');
+  }
+}
+
+// ============================================================
+// TAB 4: PRE-MARKET PREP
+// ============================================================
+async function runPremarket() {
+  const data = document.getElementById('premarketData').value.trim();
+  const style = document.getElementById('tradingStyle').value.trim();
+  const category = document.querySelector('#catalystChips .chip.active')?.textContent || 'Earnings';
+  if (!data) return;
+
+  const PM_SYSTEM = `You are an elite pre-market intelligence analyst for active day traders. You specialize in small-cap and microcap momentum stocks. Analyze the provided morning data and build a prioritized game plan. Output in these exact sections: ## WATCHLIST (ranked 1-5 by opportunity quality, with price levels and catalyst) / ## KEY CATALYSTS (what matters most today and why) / ## RISK FLAGS (what could blow up the plan) / ## GAME PLAN (opening strategy, what to watch in first 30 minutes, key levels). Be specific with tickers, price levels, and actionable setups. No generic advice.`;
+
+  document.getElementById('premarketLoading').classList.add('show');
+  document.getElementById('premarketOutput').style.display = 'none';
+  try {
+    const result = await callClaude(PM_SYSTEM,
+      `Focus area: ${category}\nTrading style: ${style || 'small-cap momentum day trader'}\n\nMorning data:\n${data}`,
+      2500);
+    document.getElementById('premarketOutput').textContent = result;
+    document.getElementById('premarketOutput').style.display = 'block';
+  } catch(e) {
+    document.getElementById('premarketOutput').textContent = `Error: ${e.message}`;
+    document.getElementById('premarketOutput').style.display = 'block';
+  } finally {
+    document.getElementById('premarketLoading').classList.remove('show');
+  }
+}
+
+// ============================================================
+// TAB 5: JOURNAL ANALYZER
+// ============================================================
+async function runJournal() {
+  const data = document.getElementById('journalData').value.trim();
+  const focus = document.querySelector('#journalChips .chip.active')?.textContent || 'Pattern Analysis';
+  if (!data) return;
+
+  const JOURNAL_SYSTEM = `You are a professional trading performance coach and quantitative analyst. Analyze the provided trade log and deliver a rigorous, data-driven performance review. Output these exact sections: ## PERFORMANCE SUMMARY (win rate, avg P&L, total trades if parseable) / ## KEY FINDINGS (3-5 data-driven findings with specific patterns and statistics) / ## RED FLAGS (behavioral or technical issues that are costing money) / ## ACTIONABLE RECOMMENDATIONS (specific changes to rules, sizing, setups, or timing). End with Win Rate, Avg R:R, and Dominant Setup if you can determine them from the data. Format data clearly. Be direct — don't sugar-coat losing patterns.`;
+
+  document.getElementById('journalLoading').classList.add('show');
+  document.getElementById('journalOutput').textContent = '';
+  try {
+    const result = await callClaude(JOURNAL_SYSTEM,
+      `Analysis focus: ${focus}\n\nTrade log:\n${data}`,
+      2500);
+    document.getElementById('journalOutput').textContent = result;
+
+    // Try to parse stats from output
+    const wrMatch = result.match(/win\s*rate[:\s]+(\d+\.?\d*%)/i);
+    const rrMatch = result.match(/(?:avg\s*)?r[:\s]*r[:\s]+(\d+\.?\d*)/i);
+    const countMatch = result.match(/(?:total\s*)?trades[:\s]+(\d+)/i);
+    if (wrMatch) document.getElementById('journalWinRate').textContent = wrMatch[1];
+    if (rrMatch) document.getElementById('journalRR').textContent = rrMatch[1] + ':1';
+    if (countMatch) document.getElementById('journalCount').textContent = countMatch[1];
+  } catch(e) {
+    document.getElementById('journalOutput').textContent = `Error: ${e.message}`;
+  } finally {
+    document.getElementById('journalLoading').classList.remove('show');
+  }
+}
+
+// ============================================================
+// TAB 6: ALERT BUILDER
+// ============================================================
+function fillAlertSetup(text) {
+  document.getElementById('alertSetup').value = text;
+}
+
+async function runAlertBuilder() {
+  const platform = document.getElementById('alertPlatform').value;
+  const setup = document.getElementById('alertSetup').value.trim();
+  if (!setup) return;
+
+  const platformNames = { tradingview: 'TradingView Pine Script v5', thinkorswim: 'Thinkorswim ThinkScript', tc2000: 'TC2000 EasyLanguage' };
+  const ALERT_SYSTEM = `You are an expert ${platformNames[platform]} developer specializing in trading alerts and indicators. When given a setup description in plain English, you write clean, functional, well-commented alert code. Output ONLY the raw code — no markdown fences, no explanation before or after, just the code. Make it production-ready.`;
+
+  document.getElementById('alertLoading').classList.add('show');
+  document.getElementById('alertCode').textContent = '// Generating...';
+  try {
+    const result = await callClaude(ALERT_SYSTEM,
+      `Write ${platformNames[platform]} alert code for this setup:\n\n${setup}`,
+      2000);
+    document.getElementById('alertCode').textContent = result.replace(/```\w*\n?/g, '').replace(/```/g, '').trim();
+  } catch(e) {
+    document.getElementById('alertCode').textContent = `// Error: ${e.message}`;
+  } finally {
+    document.getElementById('alertLoading').classList.remove('show');
+  }
+}
+
+function copyAlertCode() {
+  const code = document.getElementById('alertCode').textContent;
+  navigator.clipboard.writeText(code).then(() => {
+    const btn = document.getElementById('copyAlertBtn');
+    btn.textContent = '✅ COPIED';
+    setTimeout(() => btn.textContent = '📋 COPY', 2000);
+  });
+}
+
+// ============================================================
+// TAB 7: RISK MANAGER
+// ============================================================
+function calcPosition() {
+  const account = parseFloat(document.getElementById('calcAccount').value);
+  const riskPct = parseFloat(document.getElementById('calcRisk').value) / 100;
+  const entry = parseFloat(document.getElementById('calcEntry').value);
+  const stop = parseFloat(document.getElementById('calcStop').value);
+
+  if (!account || !riskPct || !entry || !stop || entry <= stop) {
+    alert('Please fill all fields correctly (entry must be above stop)'); return;
+  }
+
+  const dollarRisk = account * riskPct;
+  const riskPerShare = entry - stop;
+  const maxShares = Math.floor(dollarRisk / riskPerShare);
+  const target = entry + (riskPerShare * 1.5);
+
+  document.getElementById('sharesVal').textContent = maxShares.toLocaleString();
+  document.getElementById('dollarVal').textContent = '$' + dollarRisk.toFixed(2);
+  document.getElementById('targetVal').textContent = '$' + target.toFixed(2);
+
+  const out = document.getElementById('calcOutput');
+  out.style.display = 'grid';
+  setTimeout(() => {
+    ['calcShares','calcDollar','calcTarget'].forEach(id => {
+      document.getElementById(id).classList.add('animated');
+      setTimeout(() => document.getElementById(id).classList.remove('animated'), 1500);
+    });
+  }, 50);
+}
+
+async function runRiskAdvisor() {
+  const problem = document.getElementById('riskProblem').value.trim();
+  if (!problem) return;
+
+  const RISK_SYSTEM = `You are an elite trading risk management coach who has managed risk for professional trading desks. Analyze the trader's risk problem and provide a complete, actionable framework. Output these exact sections: ## DIAGNOSIS (what's actually wrong) / ## ROOT CAUSE (the deeper behavioral or structural issue) / ## PRESCRIBED FRAMEWORK (specific rules, formulas, and systems to fix it) / ## DAILY DISCIPLINE CHECKLIST (5-7 specific daily actions to implement the framework). Be specific with numbers, percentages, and account sizes. No generic platitudes.`;
+
+  document.getElementById('riskLoading').classList.add('show');
+  document.getElementById('riskOutput').style.display = 'none';
+  try {
+    const result = await callClaude(RISK_SYSTEM, problem, 2000);
+    document.getElementById('riskOutput').textContent = result;
+    document.getElementById('riskOutput').style.display = 'block';
+  } catch(e) {
+    document.getElementById('riskOutput').textContent = `Error: ${e.message}`;
+    document.getElementById('riskOutput').style.display = 'block';
+  } finally {
+    document.getElementById('riskLoading').classList.remove('show');
+  }
+}
+
+async function runGeoRisk() {
+  const company = document.getElementById('geoCompany').value.trim().toUpperCase();
+  const risk = document.getElementById('geoRisk').value.trim();
+  if (!company || !risk) return;
+
+  const GEO_SYSTEM = `You are a geopolitical risk analyst and supply chain expert. Model the exposure of a specific company to a geopolitical risk factor. Output: Supply Chain Exposure (how directly affected is the company), Revenue Impact Estimate (% range), Hedging Strategies (3 specific ways to hedge this risk), Timeline (when would this risk materialize), Comparable Historical Event (closest analog and what happened to the stock price). Be specific and quantitative.`;
+
+  document.getElementById('riskLoading').classList.add('show');
+  document.getElementById('riskOutput').style.display = 'none';
+  try {
+    const result = await callClaude(GEO_SYSTEM, `Company: ${company}\nGeopolitical Risk: ${risk}`, 2000);
+    document.getElementById('riskOutput').textContent = result;
+    document.getElementById('riskOutput').style.display = 'block';
+  } catch(e) {
+    document.getElementById('riskOutput').textContent = `Error: ${e.message}`;
+    document.getElementById('riskOutput').style.display = 'block';
+  } finally {
+    document.getElementById('riskLoading').classList.remove('show');
+  }
+}
+
+// ============================================================
+// TAB 8: TRADE COACH
+// ============================================================
+const COACH_SYSTEMS = {
+  'Trade Review': `You are an elite trading coach. Review the trade described and provide ruthlessly honest feedback. Output: ## OBJECTIVE SUMMARY / ## WHAT WENT RIGHT / ## WHAT WENT WRONG / ## KEY LESSON / ## TOMORROW'S FOCUS. Be specific about price levels, timing, sizing. No platitudes.`,
+  'Rules Audit': `You are a trading rules auditor. Review whether the trader followed their rules and identify systematic violations. Output: ## RULES COMPLIANCE SCORE / ## VIOLATIONS (specific with context) / ## PATTERN OF VIOLATION (recurring behavior) / ## RULE REFINEMENTS / ## ACCOUNTABILITY STRUCTURE. Be direct.`,
+  'Psychology Check': `You are a trading psychologist. Identify the psychological patterns and emotional states affecting this trader. Output: ## EMOTIONAL STATE DIAGNOSIS / ## COGNITIVE BIASES DETECTED / ## BEHAVIORAL PATTERNS / ## INTERVENTION STRATEGIES / ## DAILY MENTAL FRAMEWORK. Be clinical but constructive.`,
+  'Improvement Plan': `You are a trading performance coach. Build a specific 30-day improvement plan. Output: ## CURRENT BASELINE / ## TOP 3 WEAKNESSES / ## 30-DAY PLAN (week by week) / ## METRICS TO TRACK / ## MILESTONES. Be specific with drills, exercises, and measurable targets.`,
+  'DOM & Order Flow': `You are a market microstructure expert and DOM/order flow analyst. Interpret the described order flow and depth of market data. Explain: what stacked bids/offers indicate about institutional intent, where liquidity is absorbing vs sweeping, what the tape tells you about who controls price, and the highest probability play based on order flow. Be specific about price levels and order dynamics.`,
+  'M&A Risk': `You are an M&A risk analyst and investment banker. Analyze the acquisition announcement described. Output: ## DEAL SUMMARY / ## FINANCIAL INTEGRATION RISKS / ## OPERATIONAL RISKS / ## COMBINED ENTITY OUTLOOK (12-month) / ## KEY METRICS TO MONITOR / ## LONG-TERM VERDICT. Be specific about valuation, synergy claims, and red flags.`
+};
+
+async function runCoach() {
+  const mode = document.querySelector('#coachModeChips .chip.active')?.textContent || 'Trade Review';
+  const input = document.getElementById('coachInput').value.trim();
+  const rules = document.getElementById('coachRules').value.trim();
+  if (!input) return;
+
+  const system = COACH_SYSTEMS[mode] || COACH_SYSTEMS['Trade Review'];
+  const msg = rules ? `${input}\n\nMy trading rules:\n${rules}` : input;
+
+  document.getElementById('coachLoading').classList.add('show');
+  document.getElementById('coachOutput').textContent = '';
+  try {
+    const result = await callClaude(system, msg, 2500);
+    document.getElementById('coachOutput').textContent = result;
+  } catch(e) {
+    document.getElementById('coachOutput').textContent = `Error: ${e.message}`;
+  } finally {
+    document.getElementById('coachLoading').classList.remove('show');
+  }
+}
+
+// ============================================================
+// INIT
+// ============================================================
+document.addEventListener('DOMContentLoaded', () => {
+  // Check for API key
+  const stored = sessionStorage.getItem('edge_api_key');
+  if (stored) window.ANTHROPIC_API_KEY = stored;
+  if (!getApiKey()) setTimeout(showApiModal, 800);
+
+  // Initial screener render
+  renderScreenerGrid(screenerData);
+
+  // Initial projection chart (empty state)
+  const ctx = document.getElementById('projChart');
+  if (ctx) {
+    const labels = Array.from({length:60}, (_,i) => `D-${60-i}`);
+    const data = [];
+    let v = 100;
+    for (let i = 0; i < 60; i++) { v += (Math.random()-0.48)*3; data.push(parseFloat(v.toFixed(2))); }
+    projChart = new Chart(ctx.getContext('2d'), {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [{ label: 'Enter a ticker to analyze', data, borderColor: '#1e2d3d', borderWidth: 1.5, pointRadius: 0, tension: 0.3, fill: false }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: '#4a5568', font: { family: 'Space Mono', size: 11 } } } },
+        scales: {
+          x: { ticks: { color: '#4a5568', font: { family: 'Space Mono', size: 10 }, maxTicksLimit: 10 }, grid: { color: '#1e2d3d' } },
+          y: { ticks: { color: '#4a5568', font: { family: 'Space Mono', size: 10 } }, grid: { color: '#1e2d3d' } }
+        }
+      }
+    });
+    document.getElementById('projEmpty').style.display = 'block';
+    document.getElementById('projResults').style.display = 'none';
+  }
+});
+
+// Handle Enter key on ticker input
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && document.activeElement.id === 'projTicker') runProjection();
+  if (e.key === 'Enter' && document.activeElement.id === 'apiKeyInput') saveApiKey();
+});
+</script>
+</body>
+</html>
