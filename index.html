@@ -782,33 +782,41 @@ function timeframeToDays(tf) {
 
 async function fetchPolygonOHLC(ticker, days) {
   const key = getPolygonKey();
-  if (!key) return null;
-  if (priceCache[ticker + '_' + days]) return priceCache[ticker + '_' + days];
+  console.log(`[Polygon] fetchPolygonOHLC(${ticker}, ${days}d) — key present: ${!!key}`);
+  if (!key) throw new Error('NO_POLYGON_KEY');
+  if (priceCache[ticker + '_' + days]) {
+    console.log(`[Polygon] Cache hit for ${ticker}_${days}`);
+    return priceCache[ticker + '_' + days];
+  }
 
   const to = new Date();
   const from = new Date(to - days * 86400000);
   const fmt = d => d.toISOString().split('T')[0];
+  const url = `https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${fmt(from)}/${fmt(to)}?adjusted=true&sort=asc&limit=500&apiKey=${key}`;
+  console.log(`[Polygon] GET ${url.replace(key, 'KEY_HIDDEN')}`);
 
-  try {
-    const url = `https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${fmt(from)}/${fmt(to)}?adjusted=true&sort=asc&limit=500&apiKey=${key}`;
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const json = await res.json();
-    if (!json.results || !json.results.length) return null;
-
-    const closes = json.results.map(r => r.c);
-    const volumes = json.results.map(r => r.v);
-    const dates = json.results.map(r => {
-      const d = new Date(r.t);
-      return `${d.toLocaleString('en-US',{month:'short'})} ${d.getDate()}`;
-    });
-
-    const result = { closes, volumes, dates, raw: json.results };
-    priceCache[ticker + '_' + days] = result;
-    return result;
-  } catch(e) {
-    return null;
+  const res = await fetch(url);
+  console.log(`[Polygon] Response status: ${res.status}`);
+  if (!res.ok) {
+    const text = await res.text();
+    console.error(`[Polygon] Error body:`, text);
+    throw new Error(`POLYGON_HTTP_${res.status}`);
   }
+  const json = await res.json();
+  console.log(`[Polygon] resultsCount=${json.resultsCount}, status=${json.status}, ticker=${json.ticker}`);
+  if (!json.results || !json.results.length) throw new Error('POLYGON_NO_DATA');
+
+  const closes = json.results.map(r => r.c);
+  const volumes = json.results.map(r => r.v);
+  const dates = json.results.map(r => {
+    const d = new Date(r.t);
+    return `${d.toLocaleString('en-US',{month:'short'})} ${d.getDate()}`;
+  });
+  console.log(`[Polygon] Loaded ${closes.length} candles, first=$${closes[0]}, last=$${closes[closes.length-1]}`);
+
+  const result = { closes, volumes, dates, raw: json.results };
+  priceCache[ticker + '_' + days] = result;
+  return result;
 }
 
 async function fetchPolygonQuote(ticker) {
@@ -1087,25 +1095,32 @@ async function runProjection() {
 
   currentRealPrices = null;
 
-  try {
-    // Step 1: Fetch real price data from Polygon.io
-    const days = timeframeToDays(timeframe);
-    const priceData = await fetchPolygonOHLC(ticker, days);
-    if (priceData) {
-      currentRealPrices = priceData;
-      document.getElementById('projLoadMsg').textContent = 'REAL DATA LOADED — COMPUTING INDICATORS...';
-    }
+  let priceData = null;
+  let polygonError = null;
 
-    // Step 2: Build real stats if we have price data
+  try {
+    // Step 1: Fetch real price data from Polygon.io (throws on failure)
+    const days = timeframeToDays(timeframe);
+    priceData = await fetchPolygonOHLC(ticker, days);
+    currentRealPrices = priceData;
+    document.getElementById('projLoadMsg').textContent = 'REAL DATA LOADED — COMPUTING INDICATORS...';
+  } catch(polyErr) {
+    console.error('[Polygon] Fetch failed:', polyErr.message);
+    polygonError = polyErr.message;
+  }
+
+  try {
+    // Step 2: Build real stats
     let realStats = null;
     if (priceData) {
       realStats = calcStatsFromCloses(priceData.closes);
+      console.log('[Stats]', JSON.stringify(realStats));
     }
 
-    // Step 3: Ask Claude for name, reasoning, correlated events (Claude does analysis, not data)
+    // Step 3: Claude for name, reasoning, correlated events
     const statsHint = realStats
-      ? `Real market data shows: signal=${realStats.signal}, bull_prob=${realStats.bull_prob}, bear_prob=${realStats.bear_prob}, avg_perf=${realStats.avg_perf}, max_drop=${realStats.max_drop}, max_rise=${realStats.max_rise}, RSI=${realStats.rsi}. Use these exact values in your JSON response.`
-      : 'No real price data available — use your best estimates for a volatile small-cap stock.';
+      ? `Real market data shows: signal=${realStats.signal}, bull_prob=${realStats.bull_prob}, bear_prob=${realStats.bear_prob}, avg_perf=${realStats.avg_perf}, max_drop=${realStats.max_drop}, max_rise=${realStats.max_rise}, RSI=${realStats.rsi}. Use EXACTLY these values in your JSON.`
+      : 'No real price data — use best estimates for this volatile small-cap stock.';
 
     const userMsg = `Analyze ${ticker} for a ${timeframe} ${signalType} signal. ${statsHint}
 
@@ -1114,14 +1129,14 @@ Return ONLY a JSON object:
   "ticker": "${ticker}",
   "name": "company full name",
   "signal": "${realStats?.signal || 'HOLD'}",
-  "bull_prob": ${realStats?.bull_prob || 55},
-  "bear_prob": ${realStats?.bear_prob || 45},
+  "bull_prob": ${realStats?.bull_prob ?? 55},
+  "bear_prob": ${realStats?.bear_prob ?? 45},
   "robustness": number 1-5,
   "robustness_label": "Weak" or "Moderate" or "Strong" or "Very Strong",
-  "confidence": ${realStats?.confidence || 5},
-  "avg_perf": "${realStats?.avg_perf || '+12.4%'}",
-  "max_drop": "${realStats?.max_drop || '-28.5%'}",
-  "max_rise": "${realStats?.max_rise || '+67.3%'}",
+  "confidence": ${realStats?.confidence ?? 5},
+  "avg_perf": "${realStats?.avg_perf || 'N/A'}",
+  "max_drop": "${realStats?.max_drop || 'N/A'}",
+  "max_rise": "${realStats?.max_rise || 'N/A'}",
   "hist_matches": number,
   "reasoning": "2-3 sentence analysis using the real data stats",
   "correlated_events": [
@@ -1129,12 +1144,12 @@ Return ONLY a JSON object:
     ... 5 entries total
   ]
 }
-For small-cap volatile stocks correlated events should reference explosive historical moves (+40-200% range), not S&P 500 grinds.`;
+For small-cap volatile stocks correlated events should reference explosive historical moves (+40-200% range).`;
 
     const raw = await callClaude(PROJ_SYSTEM, userMsg, 1500);
     const data = JSON.parse(stripFences(raw));
 
-    // Override with real stats if available
+    // Always override with real stats — never let Claude hallucinate numbers
     if (realStats) {
       data.signal = realStats.signal;
       data.bull_prob = realStats.bull_prob;
@@ -1146,15 +1161,25 @@ For small-cap volatile stocks correlated events should reference explosive histo
     }
 
     currentProjectionData = data;
-    renderProjection(data, priceData);
-  } catch(e) {
-    const fallback = getFallbackProjection(ticker);
-    currentProjectionData = fallback;
-    renderProjection(fallback, null);
-  } finally {
     clearInterval(msgInterval);
     loading.classList.remove('show');
     document.getElementById('projResults').style.display = 'block';
+    renderProjection(data, priceData, polygonError);
+  } catch(e) {
+    console.error('[runProjection] Claude/render error:', e);
+    clearInterval(msgInterval);
+    loading.classList.remove('show');
+    document.getElementById('projResults').style.display = 'block';
+    // Show error state — never silently show fake data
+    const errData = {
+      ticker, name: ticker,
+      signal: 'HOLD', bull_prob: '—', bear_prob: '—',
+      robustness: 0, robustness_label: 'Error',
+      confidence: 0, avg_perf: '—', max_drop: '—', max_rise: '—',
+      hist_matches: 0, reasoning: `Analysis failed: ${e.message}`,
+      correlated_events: []
+    };
+    renderProjection(errData, null, polygonError || e.message);
   }
 }
 
@@ -1176,7 +1201,7 @@ function getFallbackProjection(ticker) {
   };
 }
 
-function renderProjection(data, priceData) {
+function renderProjection(data, priceData, polygonError) {
   document.getElementById('resTicker').textContent = data.ticker;
   document.getElementById('resName').textContent = data.name;
 
@@ -1214,7 +1239,7 @@ function renderProjection(data, priceData) {
   document.getElementById('resHistMatches').textContent = data.hist_matches;
 
   renderCorrTable(data.correlated_events || []);
-  renderProjChart(data, priceData);
+  renderProjChart(data, priceData, polygonError);
 }
 
 function renderCorrTable(events) {
@@ -1230,56 +1255,73 @@ function renderCorrTable(events) {
   });
 }
 
-function renderProjChart(data, priceData) {
-  const ctx = document.getElementById('projChart').getContext('2d');
-  if (projChart) projChart.destroy();
+function renderProjChart(data, priceData, polygonError) {
+  const canvas = document.getElementById('projChart');
+  const wrapper = canvas.parentElement;
+  const ctx = canvas.getContext('2d');
+  if (projChart) { projChart.destroy(); projChart = null; }
 
+  // Remove any previous error overlay
+  const prevOverlay = wrapper.querySelector('.chart-error-overlay');
+  if (prevOverlay) prevOverlay.remove();
+
+  // If no real data — show error overlay on a blank chart, do NOT simulate
+  if (!priceData || !priceData.closes.length) {
+    let msg = 'Add Polygon API key to see real data';
+    if (polygonError === 'POLYGON_NO_DATA') msg = `No price data found for ${data.ticker}`;
+    else if (polygonError && polygonError.startsWith('POLYGON_HTTP_')) msg = `Polygon API error ${polygonError.replace('POLYGON_HTTP_','')} — check your key`;
+    else if (polygonError && polygonError !== 'NO_POLYGON_KEY') msg = `Data fetch failed: ${polygonError}`;
+
+    projChart = new Chart(ctx, {
+      type: 'line',
+      data: { labels: [], datasets: [] },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: '#1e2d3d' }, grid: { color: '#1e2d3d' } },
+          y: { ticks: { color: '#1e2d3d' }, grid: { color: '#1e2d3d' } }
+        }
+      }
+    });
+    const overlay = document.createElement('div');
+    overlay.className = 'chart-error-overlay';
+    overlay.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;pointer-events:none;';
+    overlay.innerHTML = `<div style="font-size:20px">📡</div><div style="font-family:Space Mono,monospace;font-size:12px;color:#ff3d5a;font-weight:700;text-align:center;padding:0 16px">${msg}</div><div style="font-family:Space Mono,monospace;font-size:10px;color:#4a5568">Open API key settings to add your Polygon.io key</div>`;
+    if (getComputedStyle(wrapper).position === 'static') wrapper.style.position = 'relative';
+    wrapper.appendChild(overlay);
+    return;
+  }
+
+  const projLen = 18;
   const bullMult = parseFloat(data.max_rise) / 100 || 0.4;
   const bearMult = parseFloat(data.max_drop) / 100 || -0.25;
-  const projLen = 18;
 
-  let hist, labels, histLabel;
-
-  if (priceData && priceData.closes.length > 0) {
-    // Use REAL price data
-    hist = priceData.closes;
-    labels = [...priceData.dates];
-    histLabel = `${data.ticker} (Real Data)`;
-    // Add forward projection labels
-    for (let i = 1; i <= projLen; i++) labels.push(`+${i}d`);
-  } else {
-    // Fallback synthetic data
-    const len = 60;
-    hist = [];
-    let v = 100;
-    for (let i = 0; i < len; i++) { v += (Math.random() - 0.48) * 4; hist.push(parseFloat(v.toFixed(2))); }
-    labels = Array.from({length: len + projLen}, (_,i) => i < len ? `D-${len-i}` : `+${i-len+1}`);
-    histLabel = 'Historical (Simulated)';
-  }
+  const hist = priceData.closes;
+  const labels = [...priceData.dates];
+  for (let i = 1; i <= projLen; i++) labels.push(`+${i}d`);
 
   const last = hist[hist.length - 1];
-  // Bull projection: compound daily move toward target over projLen days
-  const bull = [last];
-  const bear = [last];
-  const dailyBull = Math.pow(1 + bullMult, 1/projLen) - 1;
-  const dailyBear = Math.pow(1 + bearMult, 1/projLen) - 1;
+  const dailyBull = Math.pow(1 + Math.abs(bullMult), 1/projLen) - 1;
+  const dailyBear = -(Math.pow(1 + Math.abs(bearMult), 1/projLen) - 1);
+  const bull = [last], bear = [last];
   for (let i = 1; i <= projLen; i++) {
-    bull.push(parseFloat((bull[i-1] * (1 + dailyBull) + (Math.random() - 0.45) * last * 0.01).toFixed(4)));
-    bear.push(parseFloat((bear[i-1] * (1 + dailyBear) + (Math.random() - 0.55) * last * 0.01).toFixed(4)));
+    bull.push(parseFloat((bull[i-1] * (1 + dailyBull) + (Math.random() - 0.45) * last * 0.008).toFixed(4)));
+    bear.push(parseFloat((bear[i-1] * (1 + dailyBear) + (Math.random() - 0.55) * last * 0.008).toFixed(4)));
   }
 
+  const histFull = hist.concat(new Array(projLen).fill(null));
   const bullFull = new Array(hist.length - 1).fill(null).concat(bull);
   const bearFull = new Array(hist.length - 1).fill(null).concat(bear);
-  const histFull = hist.concat(new Array(projLen).fill(null));
 
-  const datasetLabel = priceData ? '📊 LIVE DATA' : '⚙ NO POLYGON KEY';
+  console.log(`[Chart] Rendering ${hist.length} real candles for ${data.ticker}, last=$${last}, bull target=$${bull[bull.length-1].toFixed(2)}, bear target=$${bear[bear.length-1].toFixed(2)}`);
 
   projChart = new Chart(ctx, {
     type: 'line',
     data: {
       labels,
       datasets: [
-        { label: histLabel, data: histFull, borderColor: '#4a9eff', borderWidth: 2, pointRadius: 0, tension: 0.3 },
+        { label: `${data.ticker} Historical (Live)`, data: histFull, borderColor: '#4a9eff', borderWidth: 2, pointRadius: 0, tension: 0.3 },
         { label: `Bull Proj (${data.max_rise})`, data: bullFull, borderColor: '#00e5b0', borderWidth: 2, borderDash: [5,4], pointRadius: 0, tension: 0.3 },
         { label: `Bear Proj (${data.max_drop})`, data: bearFull, borderColor: '#ff3d5a', borderWidth: 2, borderDash: [5,4], pointRadius: 0, tension: 0.3 }
       ]
@@ -1293,8 +1335,7 @@ function renderProjChart(data, priceData) {
             label: ctx => {
               const v = ctx.raw;
               if (v == null) return null;
-              const prefix = priceData ? '$' : '';
-              return `${ctx.dataset.label}: ${prefix}${parseFloat(v).toFixed(2)}`;
+              return `${ctx.dataset.label}: $${parseFloat(v).toFixed(2)}`;
             }
           }
         }
@@ -1302,10 +1343,7 @@ function renderProjChart(data, priceData) {
       scales: {
         x: { ticks: { color: '#4a5568', font: { family: 'Space Mono', size: 10 }, maxTicksLimit: 12 }, grid: { color: '#1e2d3d' } },
         y: {
-          ticks: {
-            color: '#4a5568', font: { family: 'Space Mono', size: 10 },
-            callback: v => priceData ? `$${parseFloat(v).toFixed(2)}` : v
-          },
+          ticks: { color: '#4a5568', font: { family: 'Space Mono', size: 10 }, callback: v => `$${parseFloat(v).toFixed(2)}` },
           grid: { color: '#1e2d3d' }
         }
       }
