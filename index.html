@@ -1006,35 +1006,46 @@ async function fetchFinnhubNews(ticker) {
   }
 }
 
-async function buildPriceStory(ticker, closes) {
+// buildPriceStory: uses real Polygon OHLC for price events; Finnhub for news (ticker-filtered)
+async function buildPriceStory(ticker, closes, dates) {
   if (!closes || closes.length < 2) return null;
-  const last5 = closes.slice(-5);
-  const chg5d = ((last5[last5.length-1] - last5[0]) / last5[0] * 100).toFixed(1);
-  const isUp = parseFloat(chg5d) > 2;
-  const isDown = parseFloat(chg5d) < -2;
 
-  const headlines = await fetchFinnhubNews(ticker);
-
-  // Key level: recent high/low as support/resistance
-  const recent20 = closes.slice(-20);
-  const keyHigh = Math.max(...recent20);
-  const keyLow = Math.min(...recent20);
-  const current = closes[closes.length - 1];
-  const keyLevel = current > (keyHigh + keyLow) / 2 ? keyLow : keyHigh;
-
-  let pumpReason = null, dropReason = null;
-
-  if (headlines && headlines.length) {
-    if (isUp) pumpReason = headlines[0].length > 80 ? headlines[0].slice(0, 80) + '…' : headlines[0];
-    else if (isDown) dropReason = headlines[0].length > 80 ? headlines[0].slice(0, 80) + '…' : headlines[0];
-    else pumpReason = headlines[0].length > 80 ? headlines[0].slice(0, 80) + '…' : headlines[0];
-  } else {
-    if (isUp) pumpReason = `+${chg5d}% move over 5 sessions — momentum continuation`;
-    else if (isDown) dropReason = `${chg5d}% decline over 5 sessions — selling pressure`;
-    else pumpReason = 'Consolidating near key level — watching for breakout';
+  // BUG 1: biggest up day and down day from real OHLC
+  let bigUpIdx = 1, bigDownIdx = 1;
+  let bigUp = -Infinity, bigDown = Infinity;
+  for (let i = 1; i < closes.length; i++) {
+    const chg = (closes[i] - closes[i-1]) / closes[i-1] * 100;
+    if (chg > bigUp) { bigUp = chg; bigUpIdx = i; }
+    if (chg < bigDown) { bigDown = chg; bigDownIdx = i; }
   }
+  const upDateLabel = dates ? dates[bigUpIdx] : `Day ${bigUpIdx}`;
+  const downDateLabel = dates ? dates[bigDownIdx] : `Day ${bigDownIdx}`;
 
-  return { pumpReason, dropReason, keyLevel: keyLevel.toFixed(2), chg5d, isUp, isDown };
+  // 20-day moving average as key level
+  const ma20slice = closes.slice(-20);
+  const ma20 = (ma20slice.reduce((a,b)=>a+b,0) / ma20slice.length).toFixed(2);
+
+  // BUG 2: fetch Finnhub news and filter to only articles mentioning the ticker
+  const headlines = await fetchFinnhubNews(ticker);
+  const tickerLower = ticker.toLowerCase();
+  const relevantNews = headlines
+    ? headlines.filter(h => h.toLowerCase().includes(tickerLower) || h.toLowerCase().includes(ticker))
+    : [];
+
+  const pumpReason = relevantNews.length
+    ? (relevantNews[0].length > 80 ? relevantNews[0].slice(0, 80) + '…' : relevantNews[0])
+    : `${upDateLabel} +${bigUp.toFixed(1)}% — biggest up day`;
+
+  const dropReason = relevantNews.length > 1
+    ? (relevantNews[1].length > 80 ? relevantNews[1].slice(0, 80) + '…' : relevantNews[1])
+    : `${downDateLabel} ${bigDown.toFixed(1)}% — biggest down day`;
+
+  return {
+    pumpReason,
+    dropReason,
+    keyLevel: ma20,
+    keyLevelLabel: '20-day MA'
+  };
 }
 
 // ============================================================
@@ -1395,20 +1406,22 @@ function renderProjChart(data, priceData, polygonError) {
     return;
   }
 
-  const projLen = 18;
+  const projLen = 15; // BUG 3: cap at 15 trading days max
   const bullMult = parseFloat(data.max_rise) / 100 || 0.4;
   const bearMult = parseFloat(data.max_drop) / 100 || -0.25;
 
   const hist = priceData.closes;
   const labels = [...priceData.dates];
-  // BUG 2: use real upcoming dates (skip weekends) for projection labels
+  // Real upcoming trading dates (skip weekends)
   const lastDate = priceData.raw && priceData.raw.length ? new Date(priceData.raw[priceData.raw.length - 1].t) : new Date();
   const fmtDate = d => `${d.toLocaleString('en-US',{month:'short'})} ${d.getDate()}`;
   let nextDate = new Date(lastDate);
-  for (let i = 0; i < projLen; i++) {
+  let tradingDaysAdded = 0;
+  while (tradingDaysAdded < projLen) {
     nextDate = new Date(nextDate.getTime() + 86400000);
-    while (nextDate.getDay() === 0 || nextDate.getDay() === 6) nextDate = new Date(nextDate.getTime() + 86400000);
+    if (nextDate.getDay() === 0 || nextDate.getDay() === 6) continue;
     labels.push(fmtDate(nextDate));
+    tradingDaysAdded++;
   }
 
   const last = hist[hist.length - 1];
@@ -1632,20 +1645,17 @@ async function loadPriceStoryForCard(ticker) {
 
   try {
     const cacheKey = ticker + '_30';
-    let closes = priceCache[cacheKey]?.closes || null;
-    if (!closes && getPolygonKey()) {
-      try {
-        const pd = await fetchPolygonOHLC(ticker, 30);
-        closes = pd?.closes || null;
-      } catch(e) { closes = null; }
+    let pd = priceCache[cacheKey] || null;
+    if (!pd && getPolygonKey()) {
+      try { pd = await fetchPolygonOHLC(ticker, 30); } catch(e) { pd = null; }
     }
-    const story = await buildPriceStory(ticker, closes);
+    const story = await buildPriceStory(ticker, pd?.closes || null, pd?.dates || null);
     if (!story) throw new Error('no story');
     el.innerHTML = `
       <div class="price-story-header">📖 PRICE STORY</div>
-      ${story.pumpReason ? `<div class="story-text green" style="font-size:10px;margin-bottom:3px">▲ ${story.pumpReason}</div>` : ''}
-      ${story.dropReason ? `<div class="story-text red" style="font-size:10px;margin-bottom:3px">▼ ${story.dropReason}</div>` : ''}
-      ${story.keyLevel ? `<div class="story-text yellow" style="font-size:10px">⬛ KEY: $${story.keyLevel}</div>` : ''}
+      <div class="story-text green" style="font-size:10px;margin-bottom:3px">📈 ${story.pumpReason}</div>
+      <div class="story-text red" style="font-size:10px;margin-bottom:3px">📉 ${story.dropReason}</div>
+      <div class="story-text yellow" style="font-size:10px">🎯 KEY: $${story.keyLevel} (${story.keyLevelLabel})</div>
     `;
   } catch(e) {
     // BUG 5: use catalyst as fallback instead of "Data unavailable"
@@ -1675,32 +1685,25 @@ async function runScreener() {
   const loading = document.getElementById('screenerLoading');
   loading.classList.add('show');
 
-  const SCREEN_SYSTEM = `You are a small-cap and microcap stock specialist. Analyze volatile, niche, under-the-radar stocks with explosive upside potential. Focus on: low float (under 50M shares preferred), high relative volume (3x or more), recent catalyst (FDA, earnings, partnership, upgrade, short squeeze setup), short interest above 15% of float as bonus. Avoid large caps entirely. The goal is to find stocks that can move 20-100% in days, not 5% in a year. Respond ONLY with a JSON array — no markdown, no extra text.`;
-
-  const tickers = SCREENER_UNIVERSE.map(s => s.ticker).join(', ');
   try {
-    const raw = await callClaude(SCREEN_SYSTEM,
-      `Generate current signals for these small-cap volatile stocks: ${tickers}. Return a JSON array where each object has: ticker, name, signal (BUY/SELL/HOLD), bull_prob, bear_prob, avg_perf (e.g. "+34.2%"), robustness (1-5), confidence (1-10). Use explosive ranges appropriate for small caps (avg_perf can be +50% to +200% for runners).`,
-      2500);
-    const aiData = JSON.parse(stripFences(raw));
-    screenerData = aiData.map(ai => {
-      const base = SCREENER_UNIVERSE.find(s => s.ticker === ai.ticker) || {};
-      return { ...base, ...ai };
-    });
+    // BUG 4: start from FALLBACK_SCREENER base (catalyst, float, category, shortPct)
+    // then overwrite all numeric metrics from real Polygon data
+    screenerData = SCREENER_UNIVERSE.map(base => ({ ...base }));
 
-    // BUG 8: enrich all cards with real Polygon data
     if (getPolygonKey()) {
+      // Real data path — fetch 30-day OHLC for each ticker in parallel
       await Promise.allSettled(screenerData.map(async stock => {
         try {
           const pd = await fetchPolygonOHLC(stock.ticker, 30);
           if (pd && pd.closes.length >= 5) {
             const stats = calcStatsFromCloses(pd.closes, pd.dates);
-            stock.signal = stats.signal;
-            stock.bull_prob = stats.bull_prob;
-            stock.bear_prob = stats.bear_prob;
-            stock.avg_perf = stats.avg_perf;
+            // BUG 4: all numeric metrics from real data
+            stock.signal     = stats.signal;
+            stock.bull_prob  = stats.bull_prob;
+            stock.bear_prob  = stats.bear_prob;
+            stock.avg_perf   = stats.avg_perf;
             stock.confidence = stats.confidence;
-            // BUG 8: VOL score = 10-day avg vol vs 30-day avg vol ratio
+            // VOL score = 10-day avg vol vs 30-day avg vol ratio
             if (pd.volumes && pd.volumes.length >= 10) {
               const vol30avg = pd.volumes.reduce((a,b)=>a+b,0) / pd.volumes.length;
               const vol10avg = pd.volumes.slice(-10).reduce((a,b)=>a+b,0) / 10;
@@ -1710,8 +1713,11 @@ async function runScreener() {
               stock.volScore = stats.volScore;
             }
           }
-        } catch(e) { /* keep fallback data for this stock */ }
+        } catch(e) { /* keep FALLBACK_SCREENER values for this stock */ }
       }));
+    } else {
+      // No Polygon key — use fallback values as-is (no Claude call for numbers)
+      screenerData = [...FALLBACK_SCREENER];
     }
 
     renderScreenerGrid(screenerData);
