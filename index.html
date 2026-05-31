@@ -748,7 +748,7 @@ async function callClaude(systemPrompt, userMessage, maxTokens = 2000) {
       'anthropic-dangerous-direct-browser-access': 'true'
     },
     body: JSON.stringify({
-      model: 'claude-sonnet-4-20250514',
+      model: 'claude-sonnet-4-5',
       max_tokens: maxTokens,
       system: systemPrompt,
       messages: [{ role: 'user', content: userMessage }]
@@ -830,6 +830,23 @@ async function fetchPolygonQuote(ticker) {
   } catch(e) { return null; }
 }
 
+// BUG 7 — fetch real company name from Polygon ticker details
+const nameCache = {};
+async function fetchPolygonTickerName(ticker) {
+  if (nameCache[ticker]) return nameCache[ticker];
+  const key = getPolygonKey();
+  if (!key) return null;
+  try {
+    const res = await fetch(`https://api.polygon.io/v3/reference/tickers/${ticker}?apiKey=${key}`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    const name = json.results?.name || null;
+    if (name) nameCache[ticker] = name;
+    console.log(`[Polygon] Ticker name for ${ticker}: ${name}`);
+    return name;
+  } catch(e) { return null; }
+}
+
 // ============================================================
 // TECHNICAL INDICATORS
 // ============================================================
@@ -867,19 +884,11 @@ function calculateMACD(closes) {
   return { macd: parseFloat(macd.toFixed(4)), signal: parseFloat(signalLine.toFixed(4)), histogram: parseFloat((macd - signalLine).toFixed(4)) };
 }
 
-function getSignalFromIndicators(closes) {
-  if (!closes || closes.length < 20) return 'HOLD';
-  const rsi = calculateRSI(closes);
-  const macd = calculateMACD(closes);
-  if (rsi < 45 && macd.histogram > 0) return 'BUY';
-  if (rsi > 65 && macd.histogram < 0) return 'SELL';
-  return 'HOLD';
-}
-
-function calcStatsFromCloses(closes) {
+function calcStatsFromCloses(closes, dates) {
   if (!closes || closes.length < 2) return null;
   const first = closes[0], last = closes[closes.length - 1];
-  const avgPerf = ((last - first) / first * 100).toFixed(1);
+  const avgPerfNum = (last - first) / first * 100;
+  const avgPerf = avgPerfNum.toFixed(1);
   let maxDrop = 0, maxRise = 0;
   for (let i = 1; i < closes.length; i++) {
     const chg = (closes[i] - closes[i-1]) / closes[i-1] * 100;
@@ -891,29 +900,77 @@ function calcStatsFromCloses(closes) {
   const bearProb = 100 - bullProb;
   const rsi = calculateRSI(closes);
 
-  // VOL score: based on price volatility (std dev of daily returns)
+  // BUG 4 — Signal: bull_prob/avg_perf based, not RSI/MACD
+  let signal;
+  if (bullProb >= 55 && avgPerfNum > 0) signal = 'BUY';
+  else if (bearProb >= 55 && avgPerfNum < 0) signal = 'SELL';
+  else signal = 'HOLD';
+
+  // VOL score: std dev of daily returns
   const returns = closes.slice(1).map((c,i) => (c - closes[i]) / closes[i]);
-  const mean = returns.reduce((a,b) => a+b, 0) / returns.length;
-  const std = Math.sqrt(returns.reduce((a,b) => a + (b-mean)**2, 0) / returns.length);
+  const meanRet = returns.reduce((a,b) => a+b, 0) / returns.length;
+  const std = Math.sqrt(returns.reduce((a,b) => a + (b-meanRet)**2, 0) / returns.length);
   const volScore = Math.min(10, Math.max(1, Math.round(std * 100 * 2)));
 
-  // Confidence: based on trend consistency
+  // Confidence: trend consistency
   const halfLen = Math.floor(closes.length / 2);
-  const firstHalfUp = closes.slice(0, halfLen).filter((c,i) => i>0 && c>closes[i-1]).length / halfLen;
-  const secHalfUp = closes.slice(halfLen).filter((c,i) => i>0 && c>closes[halfLen+i-1]).length / halfLen;
+  const firstHalfUp = closes.slice(0, halfLen).filter((c,i) => i>0 && c>closes[i-1]).length / Math.max(1, halfLen);
+  const secHalfUp = closes.slice(halfLen).filter((c,i) => i>0 && c>closes[halfLen+i-1]).length / Math.max(1, halfLen);
   const trendConsist = Math.abs(firstHalfUp - secHalfUp);
   const confidence = Math.min(10, Math.max(1, Math.round((1 - trendConsist) * 10)));
 
+  // BUG 3 — HIST MATCHES: count 5-day windows with similar % change
+  const windowSize = 5;
+  const currentChg = avgPerfNum;
+  let histMatches = 0;
+  const matchedWindows = [];
+  for (let i = 0; i <= closes.length - windowSize - 1; i++) {
+    const wStart = closes[i], wEnd = closes[i + windowSize - 1];
+    const wChg = (wEnd - wStart) / wStart * 100;
+    const similarity = 1 - Math.abs(wChg - currentChg) / (Math.abs(currentChg) + 10);
+    if (similarity > 0.5) {
+      histMatches++;
+      // collect window stats for BUG 6 correlated events table
+      let wDrop = 0, wRise = 0;
+      for (let j = i+1; j < i+windowSize; j++) {
+        const dc = (closes[j]-closes[j-1])/closes[j-1]*100;
+        if (dc < wDrop) wDrop = dc;
+        if (dc > wRise) wRise = dc;
+      }
+      matchedWindows.push({
+        dateLabel: dates ? dates[i] : `Day ${i+1}`,
+        perf: wChg,
+        maxDrop: wDrop,
+        maxRise: wRise,
+        similarity: Math.round(similarity * 100)
+      });
+    }
+  }
+  histMatches = Math.max(histMatches, closes.length >= windowSize ? 1 : 0);
+  // Top 5 by similarity
+  matchedWindows.sort((a,b) => b.similarity - a.similarity);
+  const correlatedEvents = matchedWindows.slice(0, 5).map((w, i) => ({
+    date: w.dateLabel,
+    direction: w.perf >= 0 ? 'Bullish' : 'Bearish',
+    performance: (w.perf >= 0 ? '+' : '') + w.perf.toFixed(1) + '%',
+    max_drop: w.maxDrop.toFixed(1) + '%',
+    max_rise: '+' + w.maxRise.toFixed(1) + '%',
+    similarity: w.similarity + '%'
+  }));
+
   return {
-    avg_perf: `${parseFloat(avgPerf) >= 0 ? '+' : ''}${avgPerf}%`,
+    avg_perf: `${avgPerfNum >= 0 ? '+' : ''}${avgPerf}%`,
+    avg_perf_num: avgPerfNum,
     max_drop: `${maxDrop.toFixed(1)}%`,
     max_rise: `+${maxRise.toFixed(1)}%`,
     bull_prob: bullProb,
     bear_prob: bearProb,
-    signal: getSignalFromIndicators(closes),
+    signal,
     rsi,
     confidence,
-    volScore
+    volScore,
+    hist_matches: histMatches,
+    correlatedEvents
   };
 }
 
@@ -922,21 +979,31 @@ function calcStatsFromCloses(closes) {
 // ============================================================
 async function fetchFinnhubNews(ticker) {
   const key = getFinnhubKey();
-  if (!key) return null;
+  if (!key) {
+    console.log(`[Finnhub] No key for ${ticker}`);
+    return null;
+  }
   if (newsCache[ticker]) return newsCache[ticker];
 
   const to = new Date();
-  const from = new Date(to - 7 * 86400000);
+  const from = new Date(to - 30 * 86400000); // BUG 5: 30 days, not 7
   const fmt = d => d.toISOString().split('T')[0];
+  const url = `https://finnhub.io/api/v1/company-news?symbol=${ticker}&from=${fmt(from)}&to=${fmt(to)}&token=${key}`;
+  console.log(`[Finnhub] GET company-news for ${ticker}`);
 
   try {
-    const res = await fetch(`https://finnhub.io/api/v1/company-news?symbol=${ticker}&from=${fmt(from)}&to=${fmt(to)}&token=${key}`);
-    if (!res.ok) return null;
+    const res = await fetch(url);
+    console.log(`[Finnhub] ${ticker} status=${res.status}`);
+    if (!res.ok) { console.error(`[Finnhub] HTTP ${res.status} for ${ticker}`); return null; }
     const json = await res.json();
-    const articles = (json || []).slice(0, 5).map(a => a.headline).filter(Boolean);
+    const articles = Array.isArray(json) ? json.slice(0, 5).map(a => a.headline).filter(Boolean) : [];
+    console.log(`[Finnhub] ${ticker} got ${articles.length} headlines`);
     newsCache[ticker] = articles;
     return articles;
-  } catch(e) { return null; }
+  } catch(e) {
+    console.error(`[Finnhub] Fetch error for ${ticker}:`, e.message);
+    return null;
+  }
 }
 
 async function buildPriceStory(ticker, closes) {
@@ -1119,17 +1186,18 @@ async function runProjection() {
   // ── STEP 2: Compute real stats from Polygon data (no API call) ────────────
   let realStats = null;
   if (priceData && priceData.closes.length >= 2) {
-    realStats = calcStatsFromCloses(priceData.closes);
-    console.log('[Stats] computed from real data:', JSON.stringify(realStats));
+    realStats = calcStatsFromCloses(priceData.closes, priceData.dates);
+    console.log('[Stats] computed from real data:', JSON.stringify({
+      signal: realStats.signal, bull_prob: realStats.bull_prob,
+      avg_perf: realStats.avg_perf, hist_matches: realStats.hist_matches
+    }));
   }
 
   // ── STEP 3: Render chart immediately with real data (or error overlay) ────
-  // Chart is drawn here BEFORE calling Claude — Claude cannot affect it
   clearInterval(msgInterval);
   loading.classList.remove('show');
   document.getElementById('projResults').style.display = 'block';
 
-  // Build a minimal data object for chart rendering right now
   const chartData = {
     ticker,
     max_rise: realStats?.max_rise || '+40%',
@@ -1137,60 +1205,62 @@ async function runProjection() {
   };
   renderProjChart(chartData, priceData, polygonError);
 
-  // ── STEP 4: Claude for name, reasoning, correlated events (text only) ─────
+  // ── STEP 4: Fetch real company name + Claude analysis (text only) ─────────
+  // BUG 7: fetch real company name from Polygon reference
+  let companyName = ticker;
+  if (getPolygonKey()) {
+    const pName = await fetchPolygonTickerName(ticker).catch(() => null);
+    if (pName) companyName = pName;
+  }
+
   try {
     const statsHint = realStats
-      ? `Real Polygon.io market data: signal=${realStats.signal}, bull_prob=${realStats.bull_prob}%, bear_prob=${realStats.bear_prob}%, avg_perf=${realStats.avg_perf}, max_drop=${realStats.max_drop}, max_rise=${realStats.max_rise}, RSI=${realStats.rsi}. Use EXACTLY these numeric values in your JSON — do not invent your own.`
+      ? `Real Polygon.io market data: signal=${realStats.signal}, bull_prob=${realStats.bull_prob}%, bear_prob=${realStats.bear_prob}%, avg_perf=${realStats.avg_perf}, max_drop=${realStats.max_drop}, max_rise=${realStats.max_rise}, RSI=${realStats.rsi}. Use EXACTLY these numeric values — do not invent your own.`
       : 'No real price data available. Provide best estimates for this stock.';
 
     const userMsg = `Analyze ${ticker} for a ${timeframe} ${signalType} signal. ${statsHint}
 
-Return ONLY a JSON object:
+Return ONLY a JSON object (no markdown):
 {
   "ticker": "${ticker}",
-  "name": "company full name",
+  "name": "${companyName}",
   "signal": "${realStats?.signal || 'HOLD'}",
   "bull_prob": ${realStats?.bull_prob ?? 55},
   "bear_prob": ${realStats?.bear_prob ?? 45},
-  "robustness": number 1-5,
-  "robustness_label": "Weak|Moderate|Strong|Very Strong",
+  "robustness": 3,
+  "robustness_label": "Moderate",
   "confidence": ${realStats?.confidence ?? 5},
   "avg_perf": "${realStats?.avg_perf || 'N/A'}",
   "max_drop": "${realStats?.max_drop || 'N/A'}",
   "max_rise": "${realStats?.max_rise || 'N/A'}",
-  "hist_matches": number,
-  "reasoning": "2-3 sentence analysis using the real data stats above",
-  "correlated_events": [
-    {"date":"Mon YYYY","direction":"Bullish or Bearish","performance":"+/-X.X%","max_drop":"-X.X%","max_rise":"+X.X%","similarity":"XX%"},
-    {"date":"Mon YYYY","direction":"Bullish or Bearish","performance":"+/-X.X%","max_drop":"-X.X%","max_rise":"+X.X%","similarity":"XX%"},
-    {"date":"Mon YYYY","direction":"Bullish or Bearish","performance":"+/-X.X%","max_drop":"-X.X%","max_rise":"+X.X%","similarity":"XX%"},
-    {"date":"Mon YYYY","direction":"Bullish or Bearish","performance":"+/-X.X%","max_drop":"-X.X%","max_rise":"+X.X%","similarity":"XX%"},
-    {"date":"Mon YYYY","direction":"Bullish or Bearish","performance":"+/-X.X%","max_drop":"-X.X%","max_rise":"+X.X%","similarity":"XX%"}
-  ]
+  "hist_matches": ${realStats?.hist_matches ?? 0},
+  "reasoning": "2-3 sentence analysis using the real data stats above"
 }`;
 
-    const raw = await callClaude(PROJ_SYSTEM, userMsg, 1500);
+    const raw = await callClaude(PROJ_SYSTEM, userMsg, 800);
     const data = JSON.parse(stripFences(raw));
 
-    // Real stats always win — Claude only provides name, reasoning, events
+    // Real stats always win — Claude only provides reasoning text
+    data.name = companyName;
     if (realStats) {
-      data.signal    = realStats.signal;
-      data.bull_prob = realStats.bull_prob;
-      data.bear_prob = realStats.bear_prob;
-      data.avg_perf  = realStats.avg_perf;
-      data.max_drop  = realStats.max_drop;
-      data.max_rise  = realStats.max_rise;
-      data.confidence = realStats.confidence;
+      data.signal      = realStats.signal;
+      data.bull_prob   = realStats.bull_prob;
+      data.bear_prob   = realStats.bear_prob;
+      data.avg_perf    = realStats.avg_perf;
+      data.max_drop    = realStats.max_drop;
+      data.max_rise    = realStats.max_rise;
+      data.confidence  = realStats.confidence;
+      data.hist_matches = realStats.hist_matches;
+      // BUG 6: use real correlated events computed from Polygon data
+      data.correlated_events = realStats.correlatedEvents;
     }
 
     currentProjectionData = data;
-    // Re-render text panels with full data (chart already drawn above)
     renderProjectionText(data);
   } catch(claudeErr) {
     console.error('[Claude] Analysis failed:', claudeErr.message);
-    // Claude error NEVER touches the chart — only the text section
     const fallback = {
-      ticker, name: ticker,
+      ticker, name: companyName,
       signal: realStats?.signal || 'HOLD',
       bull_prob: realStats?.bull_prob ?? 55,
       bear_prob: realStats?.bear_prob ?? 45,
@@ -1199,9 +1269,9 @@ Return ONLY a JSON object:
       avg_perf: realStats?.avg_perf || '—',
       max_drop: realStats?.max_drop || '—',
       max_rise: realStats?.max_rise || '—',
-      hist_matches: 0,
-      reasoning: `AI analysis unavailable (${claudeErr.message}). Chart shows real Polygon data.`,
-      correlated_events: []
+      hist_matches: realStats?.hist_matches ?? 0,
+      reasoning: realStats ? `Based on ${priceData.closes.length} days of real data. Signal: ${realStats.signal}, Bull Prob: ${realStats.bull_prob}%.` : 'Enter a Polygon API key for real analysis.',
+      correlated_events: realStats?.correlatedEvents || []
     };
     currentProjectionData = fallback;
     renderProjectionText(fallback);
@@ -1331,7 +1401,15 @@ function renderProjChart(data, priceData, polygonError) {
 
   const hist = priceData.closes;
   const labels = [...priceData.dates];
-  for (let i = 1; i <= projLen; i++) labels.push(`+${i}d`);
+  // BUG 2: use real upcoming dates (skip weekends) for projection labels
+  const lastDate = priceData.raw && priceData.raw.length ? new Date(priceData.raw[priceData.raw.length - 1].t) : new Date();
+  const fmtDate = d => `${d.toLocaleString('en-US',{month:'short'})} ${d.getDate()}`;
+  let nextDate = new Date(lastDate);
+  for (let i = 0; i < projLen; i++) {
+    nextDate = new Date(nextDate.getTime() + 86400000);
+    while (nextDate.getDay() === 0 || nextDate.getDay() === 6) nextDate = new Date(nextDate.getTime() + 86400000);
+    labels.push(fmtDate(nextDate));
+  }
 
   const last = hist[hist.length - 1];
   const dailyBull = Math.pow(1 + Math.abs(bullMult), 1/projLen) - 1;
@@ -1543,22 +1621,37 @@ function renderScreenerGrid(data) {
 async function loadPriceStoryForCard(ticker) {
   const el = document.getElementById(`story-${ticker}`);
   if (!el) return;
+
+  // BUG 5: show key-missing message instead of "Data unavailable"
+  if (!getFinnhubKey() && !getPolygonKey()) {
+    const base = SCREENER_UNIVERSE.find(s => s.ticker === ticker);
+    const catalyst = base?.catalyst || 'Watch for catalyst';
+    el.innerHTML = `<div class="price-story-header">📖 PRICE STORY</div><div style="font-size:10px;color:var(--text3)">Add Finnhub API key for Price Story</div><div class="story-text yellow" style="font-size:10px;margin-top:4px">⬛ CATALYST: ${catalyst}</div>`;
+    return;
+  }
+
   try {
-    const cached = priceCache[ticker];
-    let closes = cached ? cached.closes : null;
+    const cacheKey = ticker + '_30';
+    let closes = priceCache[cacheKey]?.closes || null;
     if (!closes && getPolygonKey()) {
-      const pd = await fetchPolygonOHLC(ticker, 30);
-      closes = pd ? pd.closes : null;
+      try {
+        const pd = await fetchPolygonOHLC(ticker, 30);
+        closes = pd?.closes || null;
+      } catch(e) { closes = null; }
     }
     const story = await buildPriceStory(ticker, closes);
+    if (!story) throw new Error('no story');
     el.innerHTML = `
       <div class="price-story-header">📖 PRICE STORY</div>
       ${story.pumpReason ? `<div class="story-text green" style="font-size:10px;margin-bottom:3px">▲ ${story.pumpReason}</div>` : ''}
       ${story.dropReason ? `<div class="story-text red" style="font-size:10px;margin-bottom:3px">▼ ${story.dropReason}</div>` : ''}
-      ${story.keyLevel ? `<div class="story-text yellow" style="font-size:10px">⬛ KEY: ${story.keyLevel}</div>` : ''}
+      ${story.keyLevel ? `<div class="story-text yellow" style="font-size:10px">⬛ KEY: $${story.keyLevel}</div>` : ''}
     `;
   } catch(e) {
-    el.innerHTML = `<div class="price-story-header">📖 PRICE STORY</div><div style="font-size:10px;color:var(--text3)">Data unavailable</div>`;
+    // BUG 5: use catalyst as fallback instead of "Data unavailable"
+    const base = SCREENER_UNIVERSE.find(s => s.ticker === ticker);
+    const catalyst = base?.catalyst || 'Watch for catalyst';
+    el.innerHTML = `<div class="price-story-header">📖 PRICE STORY</div><div class="story-text yellow" style="font-size:10px">⬛ CATALYST: ${catalyst}</div>`;
   }
 }
 
@@ -1595,23 +1688,29 @@ async function runScreener() {
       return { ...base, ...ai };
     });
 
-    // Enrich with real Polygon data if key available
+    // BUG 8: enrich all cards with real Polygon data
     if (getPolygonKey()) {
       await Promise.allSettled(screenerData.map(async stock => {
         try {
           const pd = await fetchPolygonOHLC(stock.ticker, 30);
-          if (pd && pd.closes.length >= 14) {
-            const stats = calcStatsFromCloses(pd.closes);
+          if (pd && pd.closes.length >= 5) {
+            const stats = calcStatsFromCloses(pd.closes, pd.dates);
             stock.signal = stats.signal;
             stock.bull_prob = stats.bull_prob;
             stock.bear_prob = stats.bear_prob;
-            stock.avg_perf = (stats.avg_perf >= 0 ? '+' : '') + stats.avg_perf.toFixed(1) + '%';
+            stock.avg_perf = stats.avg_perf;
             stock.confidence = stats.confidence;
-            stock.volScore = stats.volScore;
+            // BUG 8: VOL score = 10-day avg vol vs 30-day avg vol ratio
+            if (pd.volumes && pd.volumes.length >= 10) {
+              const vol30avg = pd.volumes.reduce((a,b)=>a+b,0) / pd.volumes.length;
+              const vol10avg = pd.volumes.slice(-10).reduce((a,b)=>a+b,0) / 10;
+              const ratio = vol10avg / Math.max(vol30avg, 1);
+              stock.volScore = Math.min(10, Math.max(1, Math.round(ratio * 5)));
+            } else {
+              stock.volScore = stats.volScore;
+            }
           }
-          const quote = await fetchPolygonQuote(stock.ticker);
-          if (quote) stock.changePercent = quote.changePercent;
-        } catch(e) { /* keep AI data for this stock */ }
+        } catch(e) { /* keep fallback data for this stock */ }
       }));
     }
 
