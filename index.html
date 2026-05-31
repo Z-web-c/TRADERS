@@ -20,7 +20,7 @@ body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;min-he
 .mono{font-family:'Space Mono',monospace}
 
 /* HEADER */
-#header{position:sticky;top:0;z-index:100;background:rgba(6,9,13,0.97);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:0 24px}
+#header{position:sticky;top:0;z-index:100;background:linear-gradient(180deg,rgba(6,9,13,0.98) 0%,rgba(11,15,21,0.95) 100%);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:0 24px}
 .header-inner{display:flex;align-items:center;justify-content:space-between;height:56px;max-width:1600px;margin:0 auto}
 .logo{font-size:18px;font-weight:800;letter-spacing:2px;color:var(--teal)}
 .logo span{color:var(--text2)}
@@ -244,6 +244,35 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
 
 /* TODAY PRICE BADGE */
 .today-price{font-size:10px;font-family:'Space Mono',monospace;color:var(--text2);margin-top:2px}
+
+/* GLOW on stat values */
+.stat-value.green{color:var(--teal);text-shadow:0 0 12px rgba(0,229,176,0.5)}
+.stat-value.red{color:var(--red);text-shadow:0 0 12px rgba(255,61,90,0.5)}
+
+/* SIGNAL BADGES with glow */
+.signal-buy{background:rgba(0,229,176,0.15);color:var(--teal);border:1px solid var(--teal);box-shadow:0 0 8px rgba(0,229,176,0.3)}
+.signal-sell{background:rgba(255,61,90,0.15);color:var(--red);border:1px solid rgba(255,61,90,0.5);box-shadow:0 0 8px rgba(255,61,90,0.2)}
+
+/* SCREENER CARD upgrades */
+.screener-card{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:16px;cursor:pointer;transition:all 0.25s cubic-bezier(0.4,0,0.2,1);border-bottom:3px solid var(--border);box-shadow:0 4px 24px rgba(0,0,0,0.4)}
+.screener-card:hover{border-color:var(--border2);transform:translateY(-2px)}
+.screener-card.buy:hover{box-shadow:0 8px 32px rgba(0,229,176,0.08)}
+.screener-card.sell:hover{box-shadow:0 8px 32px rgba(255,61,90,0.08)}
+
+/* PANEL gradient borders */
+.panel{background:linear-gradient(135deg,var(--bg2) 0%,#0d1520 100%);border:1px solid var(--border);border-radius:8px;padding:20px}
+
+/* MOMENTUM SCORE */
+.momentum-score{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:8px;padding:8px;border:1px solid var(--border);margin-bottom:10px}
+.momentum-num{font-family:'Space Mono',monospace;font-size:28px;font-weight:700;line-height:1}
+.momentum-label{font-size:9px;font-weight:700;letter-spacing:1px;margin-top:4px}
+.momentum-strong{color:var(--teal);text-shadow:0 0 16px rgba(0,229,176,0.6)}
+.momentum-moderate{color:var(--yellow)}
+.momentum-weak{color:orange}
+.momentum-bearish{color:var(--red)}
+
+/* WATCHLIST PRICE */
+.wl-price{text-align:right}
 </style>
 </head>
 <body>
@@ -325,14 +354,14 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
       <div class="panel">
         <div class="panel-title">QUICK WATCHLIST</div>
         <div id="watchlist">
-          <div class="watchlist-item" onclick="loadTicker('SOUN')"><span class="watchlist-ticker">SOUN</span><span class="mono" style="font-size:11px;color:var(--text2)">AI</span></div>
-          <div class="watchlist-item" onclick="loadTicker('BBAI')"><span class="watchlist-ticker">BBAI</span><span class="mono" style="font-size:11px;color:var(--text2)">AI</span></div>
-          <div class="watchlist-item" onclick="loadTicker('RXRX')"><span class="watchlist-ticker">RXRX</span><span class="mono" style="font-size:11px;color:var(--text2)">BIO</span></div>
-          <div class="watchlist-item" onclick="loadTicker('FFIE')"><span class="watchlist-ticker">FFIE</span><span class="mono" style="font-size:11px;color:var(--text2)">EV</span></div>
-          <div class="watchlist-item" onclick="loadTicker('NKLA')"><span class="watchlist-ticker">NKLA</span><span class="mono" style="font-size:11px;color:var(--text2)">EV</span></div>
-          <div class="watchlist-item" onclick="loadTicker('MULN')"><span class="watchlist-ticker">MULN</span><span class="mono" style="font-size:11px;color:var(--text2)">EV</span></div>
-          <div class="watchlist-item" onclick="loadTicker('PLTR')"><span class="watchlist-ticker">PLTR</span><span class="mono" style="font-size:11px;color:var(--text2)">TECH</span></div>
-          <div class="watchlist-item" onclick="loadTicker('TSLA')"><span class="watchlist-ticker">TSLA</span><span class="mono" style="font-size:11px;color:var(--text2)">EV</span></div>
+          <div class="watchlist-item" id="wl-SOUN" onclick="loadTicker('SOUN')"><span class="watchlist-ticker">SOUN</span><span class="mono" style="font-size:11px;color:var(--text2)">AI</span></div>
+          <div class="watchlist-item" id="wl-BBAI" onclick="loadTicker('BBAI')"><span class="watchlist-ticker">BBAI</span><span class="mono" style="font-size:11px;color:var(--text2)">AI</span></div>
+          <div class="watchlist-item" id="wl-RXRX" onclick="loadTicker('RXRX')"><span class="watchlist-ticker">RXRX</span><span class="mono" style="font-size:11px;color:var(--text2)">BIO</span></div>
+          <div class="watchlist-item" id="wl-FFIE" onclick="loadTicker('FFIE')"><span class="watchlist-ticker">FFIE</span><span class="mono" style="font-size:11px;color:var(--text2)">EV</span></div>
+          <div class="watchlist-item" id="wl-NKLA" onclick="loadTicker('NKLA')"><span class="watchlist-ticker">NKLA</span><span class="mono" style="font-size:11px;color:var(--text2)">EV</span></div>
+          <div class="watchlist-item" id="wl-MULN" onclick="loadTicker('MULN')"><span class="watchlist-ticker">MULN</span><span class="mono" style="font-size:11px;color:var(--text2)">EV</span></div>
+          <div class="watchlist-item" id="wl-PLTR" onclick="loadTicker('PLTR')"><span class="watchlist-ticker">PLTR</span><span class="mono" style="font-size:11px;color:var(--text2)">TECH</span></div>
+          <div class="watchlist-item" id="wl-TSLA" onclick="loadTicker('TSLA')"><span class="watchlist-ticker">TSLA</span><span class="mono" style="font-size:11px;color:var(--text2)">EV</span></div>
         </div>
       </div>
     </div>
@@ -387,9 +416,28 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
           <canvas id="projChart"></canvas>
         </div>
 
-        <!-- Correlated Events -->
-        <div class="panel">
-          <div class="panel-title">CORRELATED HISTORICAL EVENTS</div>
+        <!-- Trade Setup Panel -->
+        <div class="panel" id="tradeSetupPanel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+            <div class="panel-title" style="margin-bottom:0">🎯 TRADE SETUP</div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <label style="font-size:11px;color:var(--text2)">ACCOUNT $</label>
+              <input type="number" id="accountSize" class="input" value="10000" style="width:100px;padding:6px 10px">
+              <button class="btn btn-ghost" style="padding:6px 12px;font-size:11px" onclick="copyTradeSetup()">📋 COPY SETUP</button>
+            </div>
+          </div>
+          <div id="tradeSetupGrid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px">
+            <div class="stat-card"><div class="stat-label">ENTRY ZONE</div><div class="stat-value" id="tsEntry">—</div></div>
+            <div class="stat-card"><div class="stat-label">STOP LOSS</div><div class="stat-value red" id="tsStop">—</div></div>
+            <div class="stat-card"><div class="stat-label">TARGET 1</div><div class="stat-value green" id="tsT1">—</div></div>
+            <div class="stat-card"><div class="stat-label">TARGET 2</div><div class="stat-value green" id="tsT2">—</div></div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px">
+            <div class="stat-card"><div class="stat-label">RISK/REWARD</div><div class="stat-value" id="tsRR">—</div></div>
+            <div class="stat-card"><div class="stat-label">POSITION SIZE</div><div class="stat-value" id="tsShares">—</div></div>
+            <div class="stat-card"><div class="stat-label">WIN PROBABILITY</div><div class="stat-value" id="tsWinProb">—</div></div>
+          </div>
+          <div class="panel-title" style="margin-top:16px">CORRELATED HISTORICAL EVENTS</div>
           <div class="table-wrap">
             <table id="corrTable">
               <thead><tr><th>#</th><th>Date</th><th>Trade</th><th>Performance</th><th>Max Drop</th><th>Max Rise</th><th>Similarity</th></tr></thead>
@@ -428,6 +476,26 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
       <div style="font-size:12px;color:var(--text2)">High-volatility plays with 2x-10x potential</div>
     </div>
     <button class="btn btn-primary" onclick="runScreener()">⚡ SCREEN NOW</button>
+  </div>
+
+  <!-- Smart Money Strip -->
+  <div id="smartMoneyStrip" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;margin-bottom:20px">
+    <div class="panel" style="padding:14px">
+      <div class="panel-title" style="margin-bottom:8px">🔥 UNUSUAL VOLUME</div>
+      <div id="smVolume" style="font-size:11px;color:var(--text3)">Click SCREEN NOW to populate</div>
+    </div>
+    <div class="panel" style="padding:14px">
+      <div class="panel-title" style="margin-bottom:8px">⚡ SQUEEZE RADAR</div>
+      <div id="smSqueeze" style="font-size:11px;color:var(--text3)">Short interest + rising price</div>
+    </div>
+    <div class="panel" style="padding:14px">
+      <div class="panel-title" style="margin-bottom:8px">📊 MOST ACTIVE</div>
+      <div id="smActive" style="font-size:11px;color:var(--text3)">Loading...</div>
+    </div>
+    <div class="panel" style="padding:14px">
+      <div class="panel-title" style="margin-bottom:8px">💡 MARKET PULSE</div>
+      <div id="smPulse" style="font-size:11px;color:var(--text3)">Loading...</div>
+    </div>
   </div>
 
   <!-- Filters -->
@@ -551,22 +619,56 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
 
 <!-- ============ TAB 4: PRE-MARKET PREP ============ -->
 <div id="tab-premarket" class="tab-panel">
-  <div class="panel-title">🌅 PRE-MARKET INTELLIGENCE BUILDER</div>
-  <div class="chips" id="catalystChips">
-    <div class="chip active" onclick="selectChip(this,'catalystChips')">Earnings</div>
-    <div class="chip" onclick="selectChip(this,'catalystChips')">News Catalyst</div>
-    <div class="chip" onclick="selectChip(this,'catalystChips')">Analyst Upgrades</div>
-    <div class="chip" onclick="selectChip(this,'catalystChips')">Gap Scan</div>
-    <div class="chip" onclick="selectChip(this,'catalystChips')">Sector Rotation</div>
-    <div class="chip" onclick="selectChip(this,'catalystChips')">Macro Events</div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+    <div>
+      <div style="font-size:20px;font-weight:800;letter-spacing:1px">🌅 PRE-MARKET BRIEF</div>
+      <div style="font-size:12px;color:var(--text2)" id="pmDate">Loading...</div>
+    </div>
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-primary" onclick="runPremarketBrief()">⚡ GENERATE BRIEF</button>
+      <button class="btn btn-ghost" onclick="refreshPremarketData()">🔄 REFRESH DATA</button>
+    </div>
   </div>
-  <label class="label">PASTE MORNING DATA</label>
-  <textarea id="premarketData" class="input" placeholder="Paste earnings reports, headlines, pre-market movers, economic data, overnight futures, analyst upgrades, anything relevant to today's session..." style="margin-bottom:12px;min-height:140px"></textarea>
-  <label class="label">YOUR TRADING STYLE</label>
-  <input type="text" id="tradingStyle" class="input" placeholder="e.g. small-cap momentum day trader, gap and go scalper..." style="margin-bottom:16px">
-  <button class="btn btn-primary" onclick="runPremarket()">🌅 BUILD MY WATCHLIST</button>
-  <div id="premarketLoading" class="loading" style="margin-top:12px"><div class="spinner"></div>BUILDING YOUR GAME PLAN...</div>
-  <div id="premarketOutput" class="output-box" style="display:none;margin-top:16px"></div>
+
+  <!-- Market Sentiment Row -->
+  <div id="pmSentimentRow" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;margin-bottom:20px">
+    <div class="stat-card" id="pmVixCard"><div class="stat-label">VIX</div><div class="stat-value" id="pmVix">—</div></div>
+    <div class="stat-card" id="pmSentCard"><div class="stat-label">SENTIMENT</div><div class="stat-value" id="pmSent">—</div></div>
+    <div class="stat-card"><div class="stat-label">FUTURES</div><div class="stat-value" id="pmFutures">—</div></div>
+    <div class="stat-card"><div class="stat-label">EARNINGS TODAY</div><div class="stat-value" id="pmEarningsCount">—</div></div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
+    <!-- Gap Scanner -->
+    <div class="panel">
+      <div class="panel-title">⚡ GAP SCANNER — PRE-MARKET MOVERS</div>
+      <div id="pmGapList"><div style="color:var(--text3);font-size:12px">Click "REFRESH DATA" to scan</div></div>
+    </div>
+    <!-- Earnings Today -->
+    <div class="panel">
+      <div class="panel-title">📋 EARNINGS TODAY</div>
+      <div id="pmEarningsList"><div style="color:var(--text3);font-size:12px">Loading earnings calendar...</div></div>
+    </div>
+  </div>
+
+  <!-- Sector Heat Map -->
+  <div class="panel" style="margin-bottom:16px">
+    <div class="panel-title">🌡 SECTOR ROTATION MAP</div>
+    <div id="pmSectorMap" style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px"></div>
+  </div>
+
+  <!-- Top 5 Plays -->
+  <div class="panel" style="margin-bottom:16px">
+    <div class="panel-title">🎯 AI TOP 5 PLAYS OF THE DAY</div>
+    <div id="pmPlaysLoading" class="loading" style="display:none"><div class="spinner"></div>AI GENERATING PLAYS...</div>
+    <div id="pmPlaysList"></div>
+  </div>
+
+  <!-- Overnight News -->
+  <div class="panel">
+    <div class="panel-title">📰 OVERNIGHT NEWS — WATCHLIST</div>
+    <div id="pmNewsList"><div style="color:var(--text3);font-size:12px">Fetching overnight news...</div></div>
+  </div>
 </div>
 
 <!-- ============ TAB 5: JOURNAL ANALYZER ============ -->
@@ -1059,17 +1161,14 @@ async function fetchWatchlistPrices() {
     try {
       const quote = await fetchPolygonQuote(t);
       if (!quote) continue;
-      const chg = quote.todaysChangePerc;
-      const items = document.querySelectorAll('.watchlist-item');
-      items.forEach(item => {
-        if (item.querySelector('.watchlist-ticker')?.textContent === t) {
-          let chgEl = item.querySelector('.wl-chg');
-          if (!chgEl) { chgEl = document.createElement('span'); chgEl.className = 'wl-chg'; item.appendChild(chgEl); }
-          const sign = chg > 0 ? '+' : '';
-          chgEl.textContent = `${sign}${chg.toFixed(1)}%`;
-          chgEl.className = `wl-chg ${chg > 0 ? 'up' : chg < 0 ? 'down' : 'flat'}`;
-        }
-      });
+      const chg = quote.todaysChangePerc || 0;
+      const price = quote.day?.c || quote.prevDay?.c || 0;
+      const item = document.getElementById('wl-' + t);
+      if (item) {
+        let priceEl = item.querySelector('.wl-price');
+        if (!priceEl) { priceEl = document.createElement('div'); priceEl.className = 'wl-price'; item.appendChild(priceEl); }
+        priceEl.innerHTML = `<div class="mono" style="font-size:13px;font-weight:700;color:var(--text)">${price > 0 ? '$'+price.toFixed(2) : '—'}</div><div style="font-size:11px;color:${chg>0?'var(--teal)':chg<0?'var(--red)':'var(--text3)'};font-weight:700">${chg>0?'+':''}${chg.toFixed(1)}%</div>`;
+      }
     } catch(e) {}
   }
 }
@@ -1118,6 +1217,7 @@ function switchTab(id, el) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('tab-' + id).classList.add('active');
   el.classList.add('active');
+  if (id === 'premarket' && !window._pmLoaded) { window._pmLoaded = true; refreshPremarketData(); }
 }
 
 function selectChip(el, groupId) {
@@ -1186,6 +1286,7 @@ async function runProjection() {
       document.getElementById('projLoadMsg').textContent = 'FETCHING REAL PRICE DATA FROM POLYGON.IO...';
       priceData = await fetchPolygonOHLC(ticker, days);
       currentRealPrices = priceData;
+      window._currentPriceData = priceData;
       console.log(`[Polygon] Success — ${priceData.closes.length} candles loaded`);
       document.getElementById('projLoadMsg').textContent = 'REAL DATA LOADED — COMPUTING INDICATORS...';
     } catch(polyErr) {
@@ -1347,6 +1448,7 @@ function renderProjectionText(data) {
   document.getElementById('resHistMatches').textContent = data.hist_matches;
 
   renderCorrTable(data.correlated_events || []);
+  renderTradeSetup(data, window._currentPriceData);
 }
 
 // Keep backward-compat alias used by runStressTest etc.
@@ -1437,6 +1539,26 @@ function renderProjChart(data, priceData, polygonError) {
   const bullFull = new Array(hist.length - 1).fill(null).concat(bull);
   const bearFull = new Array(hist.length - 1).fill(null).concat(bear);
 
+  // Volume dataset
+  const volFull = priceData.volumes ? priceData.volumes.concat(new Array(projLen).fill(null)) : [];
+
+  // RSI line
+  const rsiData = [];
+  for (let i = 14; i < hist.length; i++) {
+    rsiData.push(calculateRSI(hist.slice(0, i + 1)));
+  }
+  const rsiPad = new Array(hist.length - rsiData.length).fill(null);
+  const rsiFull = [...rsiPad, ...rsiData, ...new Array(projLen).fill(null)];
+
+  // Support / Resistance (20-day)
+  const recent20 = hist.slice(-20);
+  const sup = Math.min(...recent20);
+  const res = Math.max(...recent20);
+  const supLine = new Array(labels.length).fill(sup);
+  const resLine = new Array(labels.length).fill(res);
+
+  const maxVol = priceData.volumes && priceData.volumes.length ? Math.max(...priceData.volumes) : 1;
+
   console.log(`[Chart] Rendering ${hist.length} real candles for ${data.ticker}, last=$${last}, bull target=$${bull[bull.length-1].toFixed(2)}, bear target=$${bear[bear.length-1].toFixed(2)}`);
 
   projChart = new Chart(ctx, {
@@ -1444,9 +1566,13 @@ function renderProjChart(data, priceData, polygonError) {
     data: {
       labels,
       datasets: [
-        { label: `${data.ticker} Historical (Live)`, data: histFull, borderColor: '#4a9eff', borderWidth: 2, pointRadius: 0, tension: 0.3 },
-        { label: `Bull Proj (${data.max_rise})`, data: bullFull, borderColor: '#00e5b0', borderWidth: 2, borderDash: [5,4], pointRadius: 0, tension: 0.3 },
-        { label: `Bear Proj (${data.max_drop})`, data: bearFull, borderColor: '#ff3d5a', borderWidth: 2, borderDash: [5,4], pointRadius: 0, tension: 0.3 }
+        { label: `${data.ticker} Historical (Live)`, data: histFull, borderColor: '#4a9eff', borderWidth: 2, pointRadius: 0, tension: 0.3, order: 1 },
+        { label: `Bull Proj (${data.max_rise})`, data: bullFull, borderColor: '#00e5b0', borderWidth: 2, borderDash: [5,4], pointRadius: 0, tension: 0.3, order: 1 },
+        { label: `Bear Proj (${data.max_drop})`, data: bearFull, borderColor: '#ff3d5a', borderWidth: 2, borderDash: [5,4], pointRadius: 0, tension: 0.3, order: 1 },
+        { label: `Support $${sup.toFixed(2)}`, data: supLine, borderColor: 'rgba(255,61,90,0.3)', borderWidth: 1, borderDash: [4,4], pointRadius: 0, tension: 0, order: 2 },
+        { label: `Resistance $${res.toFixed(2)}`, data: resLine, borderColor: 'rgba(0,229,176,0.3)', borderWidth: 1, borderDash: [4,4], pointRadius: 0, tension: 0, order: 2 },
+        ...(volFull.length ? [{ label: 'Volume', data: volFull, type: 'bar', backgroundColor: 'rgba(74,158,255,0.15)', yAxisID: 'yVol', order: 3 }] : []),
+        { label: 'RSI(14)', data: rsiFull, borderColor: 'rgba(168,85,247,0.7)', borderWidth: 1.5, pointRadius: 0, tension: 0.4, yAxisID: 'yRsi', order: 2 }
       ]
     },
     options: {
@@ -1458,6 +1584,8 @@ function renderProjChart(data, priceData, polygonError) {
             label: ctx => {
               const v = ctx.raw;
               if (v == null) return null;
+              if (ctx.dataset.yAxisID === 'yVol') return `Vol: ${parseFloat(v).toLocaleString()}`;
+              if (ctx.dataset.yAxisID === 'yRsi') return `RSI: ${parseFloat(v).toFixed(1)}`;
               return `${ctx.dataset.label}: $${parseFloat(v).toFixed(2)}`;
             }
           }
@@ -1468,7 +1596,9 @@ function renderProjChart(data, priceData, polygonError) {
         y: {
           ticks: { color: '#4a5568', font: { family: 'Space Mono', size: 10 }, callback: v => `$${parseFloat(v).toFixed(2)}` },
           grid: { color: '#1e2d3d' }
-        }
+        },
+        yVol: { position: 'right', ticks: { color: '#2d3f50', font: { size: 9 } }, grid: { display: false }, max: maxVol * 8 },
+        yRsi: { display: false, min: 0, max: 100 }
       }
     }
   });
@@ -1581,6 +1711,13 @@ function renderScreenerGrid(data) {
     const floatClass = stock.float === 'Micro' ? 'float-micro' : stock.float === 'Small' ? 'float-small' : 'float-mid';
     const squeezeW = Math.min(stock.shortPct, 60) / 60 * 100;
     const squeezeCls = stock.shortPct >= 20 ? 'danger' : '';
+    // Momentum Score
+    const rsiScore = Math.min(100, Math.max(0, stock.rsi || 50));
+    const volPct = (stock.volScore || 5) / 10 * 100;
+    const trendPct = stock.bull_prob || 50;
+    const momentum = Math.round(rsiScore * 0.4 + volPct * 0.3 + trendPct * 0.3);
+    const mClass = momentum >= 75 ? 'momentum-strong' : momentum >= 50 ? 'momentum-moderate' : momentum >= 25 ? 'momentum-weak' : 'momentum-bearish';
+    const mLabel = momentum >= 75 ? 'STRONG' : momentum >= 50 ? 'MODERATE' : momentum >= 25 ? 'WEAK' : 'BEARISH';
     card.className = `screener-card ${sigClass}`;
     card.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:2px">
@@ -1591,6 +1728,10 @@ function renderScreenerGrid(data) {
       <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap">
         <span class="float-badge ${floatClass}">${stock.float} Float</span>
         <span class="vol-score ${volClass}">VOL ${stock.volScore}/10</span>
+      </div>
+      <div class="momentum-score">
+        <div class="momentum-num ${mClass}">${momentum}</div>
+        <div class="momentum-label ${mClass}">MOMENTUM — ${mLabel}</div>
       </div>
       <div class="sc-row">
         <span class="sc-meta">Bull Prob</span>
@@ -1703,6 +1844,7 @@ async function runScreener() {
             stock.bear_prob  = stats.bear_prob;
             stock.avg_perf   = stats.avg_perf;
             stock.confidence = stats.confidence;
+            stock.rsi        = stats.rsi;
             // VOL score = 10-day avg vol vs 30-day avg vol ratio
             if (pd.volumes && pd.volumes.length >= 10) {
               const vol30avg = pd.volumes.reduce((a,b)=>a+b,0) / pd.volumes.length;
@@ -1721,9 +1863,11 @@ async function runScreener() {
     }
 
     renderScreenerGrid(screenerData);
+    updateSmartMoneyStrip();
   } catch(e) {
     screenerData = [...FALLBACK_SCREENER];
     renderScreenerGrid(screenerData);
+    updateSmartMoneyStrip();
   } finally {
     loading.classList.remove('show');
   }
@@ -2024,6 +2168,228 @@ async function runCoach() {
 }
 
 // ============================================================
+// TRADE SETUP PANEL
+// ============================================================
+function renderTradeSetup(data, priceData) {
+  if (!priceData || !priceData.closes || !priceData.closes.length) return;
+  const closes = priceData.closes;
+  const last = closes[closes.length - 1];
+  let atr = 0;
+  const atrPeriod = Math.min(14, closes.length - 1);
+  for (let i = closes.length - atrPeriod; i < closes.length; i++) {
+    atr += Math.abs(closes[i] - closes[i-1]);
+  }
+  atr /= atrPeriod;
+  const entryLow = (last - atr * 0.3).toFixed(2);
+  const entryHigh = (last + atr * 0.2).toFixed(2);
+  const stop = (last - atr * 1.5).toFixed(2);
+  const riskPerShare = last - parseFloat(stop);
+  const t1 = (last + atr * 2).toFixed(2);
+  const t2 = (last + atr * 4).toFixed(2);
+  const rr = riskPerShare > 0 ? (atr * 2 / riskPerShare).toFixed(1) : '—';
+  const accountSize = parseFloat(document.getElementById('accountSize')?.value || 10000);
+  const riskAmt = accountSize * 0.02;
+  const shares = riskPerShare > 0 ? Math.floor(riskAmt / riskPerShare) : 0;
+  const winProb = data.bull_prob ? data.bull_prob + '%' : '—';
+  const tsEntry = document.getElementById('tsEntry');
+  const tsStop = document.getElementById('tsStop');
+  const tsT1 = document.getElementById('tsT1');
+  const tsT2 = document.getElementById('tsT2');
+  const tsRR = document.getElementById('tsRR');
+  const tsShares = document.getElementById('tsShares');
+  const tsWinProb = document.getElementById('tsWinProb');
+  if (tsEntry) tsEntry.textContent = `$${entryLow}–$${entryHigh}`;
+  if (tsStop) tsStop.textContent = `$${stop}`;
+  if (tsT1) tsT1.textContent = `$${t1}`;
+  if (tsT2) tsT2.textContent = `$${t2}`;
+  if (tsRR) tsRR.textContent = `1:${rr}`;
+  if (tsShares) tsShares.textContent = `${shares} shs`;
+  if (tsWinProb) tsWinProb.textContent = winProb;
+  window._tradeSetup = { ticker: data.ticker, entry: `$${entryLow}–$${entryHigh}`, stop: `$${stop}`, t1: `$${t1}`, t2: `$${t2}`, rr: `1:${rr}`, shares, winProb, last };
+}
+
+function copyTradeSetup() {
+  const s = window._tradeSetup;
+  if (!s) { alert('Run an analysis first'); return; }
+  const text = `EDGE//OS TRADE SETUP — ${s.ticker}\n──────────────────────\nLast Price: $${s.last}\nEntry Zone: ${s.entry}\nStop Loss: ${s.stop}\nTarget 1: ${s.t1}\nTarget 2: ${s.t2}\nRisk/Reward: ${s.rr}\nPosition Size: ${s.shares} shares\nWin Probability: ${s.winProb}\n──────────────────────\nGenerated by EDGE//OS`;
+  navigator.clipboard.writeText(text).then(() => alert('Trade setup copied!')).catch(() => alert(text));
+}
+
+// ============================================================
+// SMART MONEY STRIP
+// ============================================================
+async function updateSmartMoneyStrip() {
+  if (!screenerData || !screenerData.length) return;
+  const unusualVol = screenerData.filter(s => s.volScore >= 8).slice(0, 4);
+  const smVol = document.getElementById('smVolume');
+  if (smVol) smVol.innerHTML = unusualVol.length
+    ? unusualVol.map(s => `<div style="display:flex;justify-content:space-between;padding:2px 0"><span class="mono" style="color:var(--teal);font-size:12px;font-weight:700">${s.ticker}</span><span style="color:var(--yellow);font-size:11px">VOL ${s.volScore}/10</span></div>`).join('')
+    : '<span style="color:var(--text3)">No unusual volume</span>';
+
+  const squeezers = screenerData.filter(s => s.shortPct >= 20 && s.signal === 'BUY').slice(0, 4);
+  const smSq = document.getElementById('smSqueeze');
+  if (smSq) smSq.innerHTML = squeezers.length
+    ? squeezers.map(s => `<div style="display:flex;justify-content:space-between;padding:2px 0"><span class="mono" style="color:var(--teal);font-size:12px;font-weight:700">${s.ticker}</span><span style="color:var(--red);font-size:11px">${s.shortPct}% SI</span></div>`).join('')
+    : '<span style="color:var(--text3)">No squeeze setups</span>';
+
+  const sorted = [...screenerData].sort((a,b) => b.volScore - a.volScore).slice(0, 5);
+  const smAct = document.getElementById('smActive');
+  if (smAct) smAct.innerHTML = sorted.map(s => `<span class="mono" style="color:var(--teal);font-size:11px;font-weight:700;margin-right:6px">${s.ticker}</span>`).join('');
+
+  const buyCount = screenerData.filter(s=>s.signal==='BUY').length;
+  const sellCount = screenerData.filter(s=>s.signal==='SELL').length;
+  const total = screenerData.length;
+  const bullPct = total > 0 ? Math.round(buyCount/total*100) : 0;
+  const smPulse = document.getElementById('smPulse');
+  if (smPulse) smPulse.innerHTML = `<div style="font-size:20px;font-weight:800;color:${bullPct>50?'var(--teal)':bullPct<40?'var(--red)':'var(--yellow)'}">${bullPct}% BULL</div><div style="font-size:10px;color:var(--text3)">${buyCount} BUY / ${sellCount} SELL / ${total-buyCount-sellCount} HOLD</div>`;
+}
+
+// ============================================================
+// PRE-MARKET BRIEF
+// ============================================================
+async function refreshPremarketData() {
+  document.getElementById('pmDate').textContent = new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+
+  // Earnings from Finnhub
+  try {
+    const finnKey = getFinnhubKey();
+    const today = new Date().toISOString().split('T')[0];
+    if (finnKey) {
+      const res = await fetch(`https://finnhub.io/api/v1/calendar/earnings?from=${today}&to=${today}&token=${finnKey}`);
+      const json = await res.json();
+      const earns = (json.earningsCalendar || []).slice(0, 8);
+      document.getElementById('pmEarningsCount').textContent = earns.length || '—';
+      document.getElementById('pmEarningsList').innerHTML = earns.length
+        ? earns.map(e => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px"><span class="mono" style="color:var(--teal)">${e.symbol}</span><span style="color:var(--text2)">${e.epsEstimate ? 'EPS est: $'+e.epsEstimate : 'Reporting'}</span></div>`).join('')
+        : '<div style="color:var(--text3);font-size:12px">No major earnings today</div>';
+    } else {
+      document.getElementById('pmEarningsList').innerHTML = '<div style="color:var(--text3);font-size:12px">Finnhub key required</div>';
+    }
+  } catch(e) { document.getElementById('pmEarningsList').innerHTML = '<div style="color:var(--text3);font-size:12px">Finnhub key required</div>'; }
+
+  // Pre-market gaps from Polygon
+  try {
+    const polyKey = getPolygonKey();
+    const watchTickers = ['SOUN','BBAI','RXRX','FFIE','NKLA','MULN','TNXP','HOLO','GOVX','WKHS'];
+    if (polyKey) {
+      const results = await Promise.allSettled(watchTickers.map(t => fetchPolygonQuote(t)));
+      const gaps = [];
+      results.forEach((r, i) => {
+        if (r.status === 'fulfilled' && r.value) {
+          const chg = r.value.todaysChangePerc || 0;
+          if (Math.abs(chg) >= 3) gaps.push({ ticker: watchTickers[i], chg, price: r.value.day?.c || 0 });
+        }
+      });
+      gaps.sort((a,b) => Math.abs(b.chg) - Math.abs(a.chg));
+      document.getElementById('pmGapList').innerHTML = gaps.length
+        ? gaps.map(g => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)"><span class="mono" style="font-size:14px;font-weight:700;color:var(--teal)">${g.ticker}</span><div style="text-align:right"><div class="mono" style="color:${g.chg>0?'var(--teal)':'var(--red)'};font-size:16px;font-weight:700">${g.chg>0?'+':''}${g.chg.toFixed(1)}%</div><div style="font-size:10px;color:var(--text3)">$${g.price.toFixed(2)}</div></div></div>`).join('')
+        : '<div style="color:var(--text3);font-size:12px">No major gaps on watchlist today (>3%)</div>';
+      // SPY as futures proxy
+      const spy = await fetchPolygonQuote('SPY').catch(()=>null);
+      if (spy) {
+        const spyChg = spy.todaysChangePerc || 0;
+        const pmFutures = document.getElementById('pmFutures');
+        if (pmFutures) { pmFutures.textContent = (spyChg >= 0 ? '+' : '') + spyChg.toFixed(2) + '% SPY'; pmFutures.style.color = spyChg >= 0 ? 'var(--teal)' : 'var(--red)'; }
+      }
+    } else {
+      document.getElementById('pmGapList').innerHTML = '<div style="color:var(--text3);font-size:12px">Add Polygon key to scan gaps</div>';
+    }
+  } catch(e) {}
+
+  // Sector heat map
+  const sectors = [
+    { name: 'AI/TECH', tickers: ['SOUN','BBAI'], color: 'var(--blue)' },
+    { name: 'BIOTECH', tickers: ['RXRX','TNXP'], color: 'var(--purple)' },
+    { name: 'EV/GREEN', tickers: ['FFIE','NKLA','MULN'], color: 'var(--teal)' },
+    { name: 'ENERGY', tickers: ['WKHS'], color: 'var(--yellow)' },
+    { name: 'HOLO/AR', tickers: ['HOLO'], color: 'var(--teal2)' },
+    { name: 'MICRO CAP', tickers: ['AITX','GOVX'], color: '#a855f7' },
+  ];
+  const sectorMap = document.getElementById('pmSectorMap');
+  if (sectorMap) {
+    sectorMap.innerHTML = sectors.map(s => `
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;text-align:center" id="sector-${s.name.replace(/[\/\s]/g,'')}">
+        <div style="font-size:9px;font-weight:700;letter-spacing:1px;color:var(--text2);margin-bottom:6px">${s.name}</div>
+        <div style="font-size:18px;font-weight:800;color:${s.color}" id="sectorVal-${s.name.replace(/[\/\s]/g,'')}">—</div>
+      </div>
+    `).join('');
+    if (getPolygonKey()) {
+      await Promise.allSettled(sectors.map(async s => {
+        try {
+          const key = s.name.replace(/[\/\s]/g,'');
+          const quotes = await Promise.allSettled(s.tickers.map(t => fetchPolygonQuote(t)));
+          const valid = quotes.filter(q => q.status==='fulfilled' && q.value).map(q => q.value.todaysChangePerc || 0);
+          if (valid.length) {
+            const avg = valid.reduce((a,b)=>a+b,0)/valid.length;
+            const el = document.getElementById('sectorVal-'+key);
+            if (el) { el.textContent = (avg>=0?'+':'')+avg.toFixed(1)+'%'; el.style.color = avg > 1 ? 'var(--teal)' : avg < -1 ? 'var(--red)' : 'var(--yellow)'; }
+          }
+        } catch(e2) {}
+      }));
+    }
+  }
+
+  // Overnight news
+  try {
+    const finnKey = getFinnhubKey();
+    if (finnKey) {
+      const newsItems = [];
+      for (const t of ['SOUN','BBAI','RXRX','FFIE','MULN']) {
+        try {
+          const res = await fetch(`https://finnhub.io/api/v1/company-news?symbol=${t}&from=${new Date(Date.now()-86400000*2).toISOString().split('T')[0]}&to=${new Date().toISOString().split('T')[0]}&token=${finnKey}`);
+          const arr = await res.json();
+          if (Array.isArray(arr) && arr[0]) newsItems.push({ ticker: t, headline: arr[0].headline, url: arr[0].url });
+        } catch(e2) {}
+      }
+      document.getElementById('pmNewsList').innerHTML = newsItems.length
+        ? newsItems.map(n => `<div style="padding:10px 0;border-bottom:1px solid var(--border)"><span class="mono" style="font-size:11px;color:var(--teal);font-weight:700">${n.ticker}</span><div style="font-size:13px;color:var(--text);margin-top:3px">${n.headline}</div></div>`).join('')
+        : '<div style="color:var(--text3);font-size:12px">No recent news found</div>';
+    } else {
+      document.getElementById('pmNewsList').innerHTML = '<div style="color:var(--text3);font-size:12px">Add Finnhub key for overnight news</div>';
+    }
+  } catch(e) {}
+}
+
+async function runPremarketBrief() {
+  const pmPlaysLoading = document.getElementById('pmPlaysLoading');
+  const pmPlaysList = document.getElementById('pmPlaysList');
+  if (pmPlaysLoading) pmPlaysLoading.style.display = 'flex';
+  if (pmPlaysList) pmPlaysList.innerHTML = '';
+  try {
+    const today = new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
+    const raw = await callClaude(
+      'You are a professional day trading desk analyst. Generate a pre-market brief with specific actionable trade setups for volatile small-cap stocks. Focus on momentum, gap-and-go, and catalyst plays. Be specific with prices and levels.',
+      `Today is ${today}. Generate exactly 5 trade ideas for today\'s session. For each idea return JSON format:
+[{"ticker":"XXXX","setup":"Gap and Go / Momentum / Catalyst Play","entry":"$X.XX-$X.XX","stop":"$X.XX","target1":"$X.XX","target2":"$X.XX","thesis":"One sentence why this moves today","sentiment":"BULLISH/BEARISH"}]
+Focus on small-cap volatile stocks under $20 with high momentum potential. Return ONLY the JSON array.`,
+      1200
+    );
+    const plays = JSON.parse(raw.replace(/```json|```/g,'').trim());
+    if (pmPlaysList) pmPlaysList.innerHTML = plays.map((p, i) => `
+      <div style="display:grid;grid-template-columns:40px 1fr 1fr 1fr 1fr 2fr;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--border)">
+        <div style="font-size:20px;font-weight:800;color:var(--text3)">#${i+1}</div>
+        <div><div class="mono" style="font-size:16px;font-weight:700;color:var(--teal)">${p.ticker}</div><div style="font-size:10px;color:var(--text2)">${p.setup}</div></div>
+        <div><div style="font-size:10px;color:var(--text3);margin-bottom:2px">ENTRY</div><div class="mono" style="color:var(--text);font-weight:700">${p.entry}</div></div>
+        <div><div style="font-size:10px;color:var(--text3);margin-bottom:2px">STOP</div><div class="mono" style="color:var(--red);font-weight:700">${p.stop}</div></div>
+        <div><div style="font-size:10px;color:var(--text3);margin-bottom:2px">TARGET</div><div class="mono" style="color:var(--teal);font-weight:700">${p.target1}</div><div class="mono" style="color:var(--teal2);font-size:10px">${p.target2}</div></div>
+        <div style="font-size:12px;color:var(--text2);font-style:italic">"${p.thesis}"</div>
+      </div>
+    `).join('');
+    const bullish = plays.filter(p=>p.sentiment==='BULLISH').length;
+    const sentEl = document.getElementById('pmSent');
+    if (sentEl) {
+      if (bullish >= 4) { sentEl.textContent = 'BULLISH'; sentEl.style.color = 'var(--teal)'; }
+      else if (bullish <= 1) { sentEl.textContent = 'BEARISH'; sentEl.style.color = 'var(--red)'; }
+      else { sentEl.textContent = 'NEUTRAL'; sentEl.style.color = 'var(--yellow)'; }
+    }
+  } catch(e) {
+    if (pmPlaysList) pmPlaysList.innerHTML = `<div style="color:var(--red);font-size:12px;padding:16px">Error generating plays: ${e.message}</div>`;
+  } finally {
+    if (pmPlaysLoading) pmPlaysLoading.style.display = 'none';
+  }
+}
+
+// ============================================================
 // INIT
 // ============================================================
 document.addEventListener('DOMContentLoaded', () => {
@@ -2039,8 +2405,17 @@ document.addEventListener('DOMContentLoaded', () => {
   // Fetch real watchlist prices if Polygon key exists
   if (getPolygonKey()) fetchWatchlistPrices();
 
+  // Auto-refresh watchlist every 60 seconds during market hours
+  setInterval(() => {
+    const now = new Date();
+    const et = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+    const h = et.getHours(), m = et.getMinutes();
+    if (h >= 9 && (h < 16 || (h === 9 && m >= 30))) fetchWatchlistPrices();
+  }, 60000);
+
   // Initial screener render
   renderScreenerGrid(screenerData);
+  updateSmartMoneyStrip();
 
   // Initial projection chart (empty state)
   const ctx = document.getElementById('projChart');
