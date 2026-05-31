@@ -220,6 +220,30 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
   .grid2,.grid3,.grid4,.calc-output{grid-template-columns:1fr}
   #main{padding:12px}
 }
+
+/* PRICE STORY */
+.price-story{border-top:1px solid var(--border);margin-top:10px;padding-top:10px}
+.price-story-header{font-size:9px;font-weight:700;letter-spacing:1px;color:var(--text2);text-transform:uppercase;margin-bottom:6px}
+.story-row{display:flex;gap:6px;margin-bottom:4px;align-items:flex-start}
+.story-icon{font-size:10px;flex-shrink:0;margin-top:1px}
+.story-text{font-size:10px;color:var(--text2);line-height:1.4;font-family:'Space Mono',monospace}
+.story-text.green{color:var(--teal)}
+.story-text.red{color:var(--red)}
+.story-text.yellow{color:var(--yellow)}
+.story-loading{font-size:10px;color:var(--text3);font-family:'Space Mono',monospace;font-style:italic}
+
+/* WATCHLIST CHANGE */
+.wl-chg{font-size:10px;font-weight:700;font-family:'Space Mono',monospace}
+.wl-chg.up{color:var(--teal)}
+.wl-chg.down{color:var(--red)}
+.wl-chg.flat{color:var(--text3)}
+
+/* SKELETON */
+.skeleton{background:linear-gradient(90deg,var(--bg3) 25%,var(--bg4) 50%,var(--bg3) 75%);background-size:200% 100%;animation:shimmer 1.4s infinite;border-radius:4px;height:12px;margin-bottom:6px}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+
+/* TODAY PRICE BADGE */
+.today-price{font-size:10px;font-family:'Space Mono',monospace;color:var(--text2);margin-top:2px}
 </style>
 </head>
 <body>
@@ -227,10 +251,15 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
 <!-- API KEY MODAL -->
 <div id="apiModal" class="modal-overlay" style="display:none">
   <div class="modal">
-    <h2>EDGE//OS API KEY</h2>
-    <p>Enter your Anthropic API key to enable all AI features. Your key is stored in session memory only and never sent anywhere except Anthropic's API.</p>
-    <label class="label">ANTHROPIC API KEY</label>
-    <input type="password" id="apiKeyInput" class="input" placeholder="sk-ant-..." style="margin-bottom:16px">
+    <h2>EDGE//OS API KEYS</h2>
+    <p>Enter your API keys to enable all features. Keys are stored in session memory only — never sent anywhere except their respective APIs.</p>
+    <label class="label">ANTHROPIC API KEY <span style="color:var(--red)">*required</span></label>
+    <input type="password" id="apiKeyInput" class="input" placeholder="sk-ant-..." style="margin-bottom:12px">
+    <label class="label">POLYGON.IO API KEY <span style="color:var(--text3)">(for real price data)</span></label>
+    <input type="password" id="polygonKeyInput" class="input" placeholder="your polygon.io key..." style="margin-bottom:12px">
+    <label class="label">FINNHUB API KEY <span style="color:var(--text3)">(for news / price stories)</span></label>
+    <input type="password" id="finnhubKeyInput" class="input" placeholder="your finnhub key..." style="margin-bottom:16px">
+    <p style="font-size:11px;color:var(--text3);margin-bottom:16px;margin-top:-8px">Free tiers work fine. Get keys at polygon.io and finnhub.io</p>
     <div style="display:flex;gap:10px">
       <button class="btn btn-primary" onclick="saveApiKey()" style="flex:1">ACTIVATE EDGE//OS</button>
       <button class="btn btn-ghost" onclick="dismissModal()">SKIP</button>
@@ -692,10 +721,19 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
 // ============================================================
 let projChart = null;
 let currentProjectionData = null;
+let currentRealPrices = null;
 let screenerData = [];
+const priceCache = {}; // ticker -> { closes, dates, quote }
+const newsCache = {}; // ticker -> headlines
 
 function getApiKey() {
   return window.ANTHROPIC_API_KEY || sessionStorage.getItem('edge_api_key') || '';
+}
+function getPolygonKey() {
+  return window.POLYGON_API_KEY || sessionStorage.getItem('edge_polygon_key') || '';
+}
+function getFinnhubKey() {
+  return window.FINNHUB_API_KEY || sessionStorage.getItem('edge_finnhub_key') || '';
 }
 
 async function callClaude(systemPrompt, userMessage, maxTokens = 2000) {
@@ -729,17 +767,240 @@ function stripFences(str) {
 }
 
 // ============================================================
+// POLYGON.IO — REAL PRICE DATA
+// ============================================================
+function timeframeToDays(tf) {
+  if (tf === '3M') return 90;
+  if (tf === '6M') return 180;
+  if (tf === '1Y') return 365;
+  if (tf === 'YTD') {
+    const now = new Date();
+    return Math.floor((now - new Date(now.getFullYear(), 0, 1)) / 86400000);
+  }
+  return 90;
+}
+
+async function fetchPolygonOHLC(ticker, days) {
+  const key = getPolygonKey();
+  if (!key) return null;
+  if (priceCache[ticker + '_' + days]) return priceCache[ticker + '_' + days];
+
+  const to = new Date();
+  const from = new Date(to - days * 86400000);
+  const fmt = d => d.toISOString().split('T')[0];
+
+  try {
+    const url = `https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${fmt(from)}/${fmt(to)}?adjusted=true&sort=asc&limit=500&apiKey=${key}`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const json = await res.json();
+    if (!json.results || !json.results.length) return null;
+
+    const closes = json.results.map(r => r.c);
+    const volumes = json.results.map(r => r.v);
+    const dates = json.results.map(r => {
+      const d = new Date(r.t);
+      return `${d.toLocaleString('en-US',{month:'short'})} ${d.getDate()}`;
+    });
+
+    const result = { closes, volumes, dates, raw: json.results };
+    priceCache[ticker + '_' + days] = result;
+    return result;
+  } catch(e) {
+    return null;
+  }
+}
+
+async function fetchPolygonQuote(ticker) {
+  const key = getPolygonKey();
+  if (!key) return null;
+  try {
+    const res = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${ticker}?apiKey=${key}`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    return json.ticker || null;
+  } catch(e) { return null; }
+}
+
+// ============================================================
+// TECHNICAL INDICATORS
+// ============================================================
+function calculateRSI(closes, period = 14) {
+  if (closes.length < period + 1) return 50;
+  let gains = 0, losses = 0;
+  for (let i = closes.length - period; i < closes.length; i++) {
+    const diff = closes[i] - closes[i - 1];
+    if (diff > 0) gains += diff; else losses -= diff;
+  }
+  const avgGain = gains / period;
+  const avgLoss = losses / period;
+  if (avgLoss === 0) return 100;
+  const rs = avgGain / avgLoss;
+  return parseFloat((100 - 100 / (1 + rs)).toFixed(1));
+}
+
+function calculateEMA(closes, period) {
+  const k = 2 / (period + 1);
+  let ema = closes[0];
+  for (let i = 1; i < closes.length; i++) ema = closes[i] * k + ema * (1 - k);
+  return ema;
+}
+
+function calculateMACD(closes) {
+  if (closes.length < 26) return { macd: 0, signal: 0, histogram: 0 };
+  const ema12 = calculateEMA(closes.slice(-26), 12);
+  const ema26 = calculateEMA(closes, 26);
+  const macd = ema12 - ema26;
+  const signalLine = calculateEMA(closes.slice(-9).map((_, i) => {
+    const e12 = calculateEMA(closes.slice(-(26 - 9 + i + 1)), 12);
+    const e26 = calculateEMA(closes.slice(-(26 - 9 + i + 1) > 0 ? -(26 - 9 + i + 1) : 1), 26);
+    return e12 - e26;
+  }), 9);
+  return { macd: parseFloat(macd.toFixed(4)), signal: parseFloat(signalLine.toFixed(4)), histogram: parseFloat((macd - signalLine).toFixed(4)) };
+}
+
+function getSignalFromIndicators(closes) {
+  if (!closes || closes.length < 20) return 'HOLD';
+  const rsi = calculateRSI(closes);
+  const macd = calculateMACD(closes);
+  if (rsi < 45 && macd.histogram > 0) return 'BUY';
+  if (rsi > 65 && macd.histogram < 0) return 'SELL';
+  return 'HOLD';
+}
+
+function calcStatsFromCloses(closes) {
+  if (!closes || closes.length < 2) return null;
+  const first = closes[0], last = closes[closes.length - 1];
+  const avgPerf = ((last - first) / first * 100).toFixed(1);
+  let maxDrop = 0, maxRise = 0;
+  for (let i = 1; i < closes.length; i++) {
+    const chg = (closes[i] - closes[i-1]) / closes[i-1] * 100;
+    if (chg < maxDrop) maxDrop = chg;
+    if (chg > maxRise) maxRise = chg;
+  }
+  const upDays = closes.filter((c, i) => i > 0 && c > closes[i-1]).length;
+  const bullProb = Math.round(upDays / (closes.length - 1) * 100);
+  const bearProb = 100 - bullProb;
+  const rsi = calculateRSI(closes);
+
+  // VOL score: based on price volatility (std dev of daily returns)
+  const returns = closes.slice(1).map((c,i) => (c - closes[i]) / closes[i]);
+  const mean = returns.reduce((a,b) => a+b, 0) / returns.length;
+  const std = Math.sqrt(returns.reduce((a,b) => a + (b-mean)**2, 0) / returns.length);
+  const volScore = Math.min(10, Math.max(1, Math.round(std * 100 * 2)));
+
+  // Confidence: based on trend consistency
+  const halfLen = Math.floor(closes.length / 2);
+  const firstHalfUp = closes.slice(0, halfLen).filter((c,i) => i>0 && c>closes[i-1]).length / halfLen;
+  const secHalfUp = closes.slice(halfLen).filter((c,i) => i>0 && c>closes[halfLen+i-1]).length / halfLen;
+  const trendConsist = Math.abs(firstHalfUp - secHalfUp);
+  const confidence = Math.min(10, Math.max(1, Math.round((1 - trendConsist) * 10)));
+
+  return {
+    avg_perf: `${parseFloat(avgPerf) >= 0 ? '+' : ''}${avgPerf}%`,
+    max_drop: `${maxDrop.toFixed(1)}%`,
+    max_rise: `+${maxRise.toFixed(1)}%`,
+    bull_prob: bullProb,
+    bear_prob: bearProb,
+    signal: getSignalFromIndicators(closes),
+    rsi,
+    confidence,
+    volScore
+  };
+}
+
+// ============================================================
+// FINNHUB — NEWS & PRICE STORY
+// ============================================================
+async function fetchFinnhubNews(ticker) {
+  const key = getFinnhubKey();
+  if (!key) return null;
+  if (newsCache[ticker]) return newsCache[ticker];
+
+  const to = new Date();
+  const from = new Date(to - 7 * 86400000);
+  const fmt = d => d.toISOString().split('T')[0];
+
+  try {
+    const res = await fetch(`https://finnhub.io/api/v1/company-news?symbol=${ticker}&from=${fmt(from)}&to=${fmt(to)}&token=${key}`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    const articles = (json || []).slice(0, 5).map(a => a.headline).filter(Boolean);
+    newsCache[ticker] = articles;
+    return articles;
+  } catch(e) { return null; }
+}
+
+async function buildPriceStory(ticker, closes) {
+  if (!closes || closes.length < 2) return null;
+  const last5 = closes.slice(-5);
+  const chg5d = ((last5[last5.length-1] - last5[0]) / last5[0] * 100).toFixed(1);
+  const isUp = parseFloat(chg5d) > 2;
+  const isDown = parseFloat(chg5d) < -2;
+
+  const headlines = await fetchFinnhubNews(ticker);
+
+  // Key level: recent high/low as support/resistance
+  const recent20 = closes.slice(-20);
+  const keyHigh = Math.max(...recent20);
+  const keyLow = Math.min(...recent20);
+  const current = closes[closes.length - 1];
+  const keyLevel = current > (keyHigh + keyLow) / 2 ? keyLow : keyHigh;
+
+  let pumpReason = null, dropReason = null;
+
+  if (headlines && headlines.length) {
+    if (isUp) pumpReason = headlines[0].length > 80 ? headlines[0].slice(0, 80) + '…' : headlines[0];
+    else if (isDown) dropReason = headlines[0].length > 80 ? headlines[0].slice(0, 80) + '…' : headlines[0];
+    else pumpReason = headlines[0].length > 80 ? headlines[0].slice(0, 80) + '…' : headlines[0];
+  } else {
+    if (isUp) pumpReason = `+${chg5d}% move over 5 sessions — momentum continuation`;
+    else if (isDown) dropReason = `${chg5d}% decline over 5 sessions — selling pressure`;
+    else pumpReason = 'Consolidating near key level — watching for breakout';
+  }
+
+  return { pumpReason, dropReason, keyLevel: keyLevel.toFixed(2), chg5d, isUp, isDown };
+}
+
+// ============================================================
+// WATCHLIST REAL PRICES
+// ============================================================
+async function fetchWatchlistPrices() {
+  const key = getPolygonKey();
+  if (!key) return;
+  const tickers = ['SOUN','BBAI','RXRX','FFIE','NKLA','MULN','PLTR','TSLA'];
+  for (const t of tickers) {
+    try {
+      const quote = await fetchPolygonQuote(t);
+      if (!quote) continue;
+      const chg = quote.todaysChangePerc;
+      const items = document.querySelectorAll('.watchlist-item');
+      items.forEach(item => {
+        if (item.querySelector('.watchlist-ticker')?.textContent === t) {
+          let chgEl = item.querySelector('.wl-chg');
+          if (!chgEl) { chgEl = document.createElement('span'); chgEl.className = 'wl-chg'; item.appendChild(chgEl); }
+          const sign = chg > 0 ? '+' : '';
+          chgEl.textContent = `${sign}${chg.toFixed(1)}%`;
+          chgEl.className = `wl-chg ${chg > 0 ? 'up' : chg < 0 ? 'down' : 'flat'}`;
+        }
+      });
+    } catch(e) {}
+  }
+}
+
+// ============================================================
 // API KEY MODAL
 // ============================================================
 function showApiModal() { document.getElementById('apiModal').style.display = 'flex'; }
 function dismissModal() { document.getElementById('apiModal').style.display = 'none'; }
 function saveApiKey() {
   const key = document.getElementById('apiKeyInput').value.trim();
-  if (key) {
-    sessionStorage.setItem('edge_api_key', key);
-    window.ANTHROPIC_API_KEY = key;
-    dismissModal();
-  }
+  const polyKey = document.getElementById('polygonKeyInput').value.trim();
+  const finnKey = document.getElementById('finnhubKeyInput').value.trim();
+  if (key) { sessionStorage.setItem('edge_api_key', key); window.ANTHROPIC_API_KEY = key; }
+  if (polyKey) { sessionStorage.setItem('edge_polygon_key', polyKey); window.POLYGON_API_KEY = polyKey; }
+  if (finnKey) { sessionStorage.setItem('edge_finnhub_key', finnKey); window.FINNHUB_API_KEY = finnKey; }
+  if (key) dismissModal();
 }
 
 // ============================================================
@@ -824,37 +1085,72 @@ async function runProjection() {
     document.getElementById('projLoadMsg').textContent = loadingMessages[msgIdx++ % loadingMessages.length];
   }, 1800);
 
+  currentRealPrices = null;
+
   try {
-    const userMsg = `Analyze ${ticker} for a ${timeframe} ${signalType} signal. Generate a complete projection analysis for this ticker. Return ONLY a JSON object with these exact fields:
+    // Step 1: Fetch real price data from Polygon.io
+    const days = timeframeToDays(timeframe);
+    const priceData = await fetchPolygonOHLC(ticker, days);
+    if (priceData) {
+      currentRealPrices = priceData;
+      document.getElementById('projLoadMsg').textContent = 'REAL DATA LOADED — COMPUTING INDICATORS...';
+    }
+
+    // Step 2: Build real stats if we have price data
+    let realStats = null;
+    if (priceData) {
+      realStats = calcStatsFromCloses(priceData.closes);
+    }
+
+    // Step 3: Ask Claude for name, reasoning, correlated events (Claude does analysis, not data)
+    const statsHint = realStats
+      ? `Real market data shows: signal=${realStats.signal}, bull_prob=${realStats.bull_prob}, bear_prob=${realStats.bear_prob}, avg_perf=${realStats.avg_perf}, max_drop=${realStats.max_drop}, max_rise=${realStats.max_rise}, RSI=${realStats.rsi}. Use these exact values in your JSON response.`
+      : 'No real price data available — use your best estimates for a volatile small-cap stock.';
+
+    const userMsg = `Analyze ${ticker} for a ${timeframe} ${signalType} signal. ${statsHint}
+
+Return ONLY a JSON object:
 {
   "ticker": "${ticker}",
   "name": "company full name",
-  "signal": "BUY" or "SELL" or "HOLD",
-  "bull_prob": number 0-100,
-  "bear_prob": number 0-100,
+  "signal": "${realStats?.signal || 'HOLD'}",
+  "bull_prob": ${realStats?.bull_prob || 55},
+  "bear_prob": ${realStats?.bear_prob || 45},
   "robustness": number 1-5,
   "robustness_label": "Weak" or "Moderate" or "Strong" or "Very Strong",
-  "confidence": number 1-10,
-  "avg_perf": "+X.X%" or "-X.X%",
-  "max_drop": "-X.X%",
-  "max_rise": "+X.X%",
+  "confidence": ${realStats?.confidence || 5},
+  "avg_perf": "${realStats?.avg_perf || '+12.4%'}",
+  "max_drop": "${realStats?.max_drop || '-28.5%'}",
+  "max_rise": "${realStats?.max_rise || '+67.3%'}",
   "hist_matches": number,
-  "reasoning": "2-3 sentence reasoning",
+  "reasoning": "2-3 sentence analysis using the real data stats",
   "correlated_events": [
-    {"date": "Mon YYYY", "direction": "Bullish" or "Bearish", "performance": "+/-X.X%", "max_drop": "-X.X%", "max_rise": "+X.X%", "similarity": "XX%"},
+    {"date": "Mon YYYY", "direction": "Bullish or Bearish", "performance": "+/-X.X%", "max_drop": "-X.X%", "max_rise": "+X.X%", "similarity": "XX%"},
     ... 5 entries total
   ]
 }
-For volatile small-cap and microcap stocks, use explosive realistic ranges (e.g., max_rise could be +80-200%, max_drop could be -40-70%). Make the historical events reference similar volatile moves, not S&P 500 grinds.`;
+For small-cap volatile stocks correlated events should reference explosive historical moves (+40-200% range), not S&P 500 grinds.`;
 
     const raw = await callClaude(PROJ_SYSTEM, userMsg, 1500);
     const data = JSON.parse(stripFences(raw));
+
+    // Override with real stats if available
+    if (realStats) {
+      data.signal = realStats.signal;
+      data.bull_prob = realStats.bull_prob;
+      data.bear_prob = realStats.bear_prob;
+      data.avg_perf = realStats.avg_perf;
+      data.max_drop = realStats.max_drop;
+      data.max_rise = realStats.max_rise;
+      data.confidence = realStats.confidence;
+    }
+
     currentProjectionData = data;
-    renderProjection(data);
+    renderProjection(data, priceData);
   } catch(e) {
     const fallback = getFallbackProjection(ticker);
     currentProjectionData = fallback;
-    renderProjection(fallback);
+    renderProjection(fallback, null);
   } finally {
     clearInterval(msgInterval);
     loading.classList.remove('show');
@@ -880,7 +1176,7 @@ function getFallbackProjection(ticker) {
   };
 }
 
-function renderProjection(data) {
+function renderProjection(data, priceData) {
   document.getElementById('resTicker').textContent = data.ticker;
   document.getElementById('resName').textContent = data.name;
 
@@ -918,7 +1214,7 @@ function renderProjection(data) {
   document.getElementById('resHistMatches').textContent = data.hist_matches;
 
   renderCorrTable(data.correlated_events || []);
-  renderProjChart(data);
+  renderProjChart(data, priceData);
 }
 
 function renderCorrTable(events) {
@@ -934,55 +1230,84 @@ function renderCorrTable(events) {
   });
 }
 
-function renderProjChart(data) {
+function renderProjChart(data, priceData) {
   const ctx = document.getElementById('projChart').getContext('2d');
   if (projChart) projChart.destroy();
 
-  const len = 60;
   const bullMult = parseFloat(data.max_rise) / 100 || 0.4;
   const bearMult = parseFloat(data.max_drop) / 100 || -0.25;
+  const projLen = 18;
 
-  // Generate historical path
-  const hist = [];
-  let v = 100;
-  for (let i = 0; i < len; i++) {
-    v += (Math.random() - 0.48) * 4;
-    hist.push(parseFloat(v.toFixed(2)));
+  let hist, labels, histLabel;
+
+  if (priceData && priceData.closes.length > 0) {
+    // Use REAL price data
+    hist = priceData.closes;
+    labels = [...priceData.dates];
+    histLabel = `${data.ticker} (Real Data)`;
+    // Add forward projection labels
+    for (let i = 1; i <= projLen; i++) labels.push(`+${i}d`);
+  } else {
+    // Fallback synthetic data
+    const len = 60;
+    hist = [];
+    let v = 100;
+    for (let i = 0; i < len; i++) { v += (Math.random() - 0.48) * 4; hist.push(parseFloat(v.toFixed(2))); }
+    labels = Array.from({length: len + projLen}, (_,i) => i < len ? `D-${len-i}` : `+${i-len+1}`);
+    histLabel = 'Historical (Simulated)';
   }
 
-  // Generate bull/bear projections from last point
   const last = hist[hist.length - 1];
+  // Bull projection: compound daily move toward target over projLen days
   const bull = [last];
   const bear = [last];
-  const projLen = 20;
+  const dailyBull = Math.pow(1 + bullMult, 1/projLen) - 1;
+  const dailyBear = Math.pow(1 + bearMult, 1/projLen) - 1;
   for (let i = 1; i <= projLen; i++) {
-    bull.push(parseFloat((last + (bullMult * last * (i / projLen)) + (Math.random() - 0.4) * 2).toFixed(2)));
-    bear.push(parseFloat((last + (bearMult * last * (i / projLen)) + (Math.random() - 0.6) * 2).toFixed(2)));
+    bull.push(parseFloat((bull[i-1] * (1 + dailyBull) + (Math.random() - 0.45) * last * 0.01).toFixed(4)));
+    bear.push(parseFloat((bear[i-1] * (1 + dailyBear) + (Math.random() - 0.55) * last * 0.01).toFixed(4)));
   }
 
-  const bullFull = new Array(len - 1).fill(null).concat(bull);
-  const bearFull = new Array(len - 1).fill(null).concat(bear);
+  const bullFull = new Array(hist.length - 1).fill(null).concat(bull);
+  const bearFull = new Array(hist.length - 1).fill(null).concat(bear);
   const histFull = hist.concat(new Array(projLen).fill(null));
 
-  const labels = [];
-  for (let i = 0; i < len + projLen; i++) labels.push(i < len ? `D-${len-i}` : `+${i-len+1}`);
+  const datasetLabel = priceData ? '📊 LIVE DATA' : '⚙ NO POLYGON KEY';
 
   projChart = new Chart(ctx, {
     type: 'line',
     data: {
       labels,
       datasets: [
-        { label: 'Historical', data: histFull, borderColor: '#4a9eff', borderWidth: 2, pointRadius: 0, tension: 0.3 },
-        { label: 'Bull Projection', data: bullFull, borderColor: '#00e5b0', borderWidth: 2, borderDash: [5,4], pointRadius: 0, tension: 0.3 },
-        { label: 'Bear Projection', data: bearFull, borderColor: '#ff3d5a', borderWidth: 2, borderDash: [5,4], pointRadius: 0, tension: 0.3 }
+        { label: histLabel, data: histFull, borderColor: '#4a9eff', borderWidth: 2, pointRadius: 0, tension: 0.3 },
+        { label: `Bull Proj (${data.max_rise})`, data: bullFull, borderColor: '#00e5b0', borderWidth: 2, borderDash: [5,4], pointRadius: 0, tension: 0.3 },
+        { label: `Bear Proj (${data.max_drop})`, data: bearFull, borderColor: '#ff3d5a', borderWidth: 2, borderDash: [5,4], pointRadius: 0, tension: 0.3 }
       ]
     },
     options: {
       responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { labels: { color: '#94a3b8', font: { family: 'Space Mono', size: 11 } } } },
+      plugins: {
+        legend: { labels: { color: '#94a3b8', font: { family: 'Space Mono', size: 11 } } },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const v = ctx.raw;
+              if (v == null) return null;
+              const prefix = priceData ? '$' : '';
+              return `${ctx.dataset.label}: ${prefix}${parseFloat(v).toFixed(2)}`;
+            }
+          }
+        }
+      },
       scales: {
         x: { ticks: { color: '#4a5568', font: { family: 'Space Mono', size: 10 }, maxTicksLimit: 12 }, grid: { color: '#1e2d3d' } },
-        y: { ticks: { color: '#4a5568', font: { family: 'Space Mono', size: 10 } }, grid: { color: '#1e2d3d' } }
+        y: {
+          ticks: {
+            color: '#4a5568', font: { family: 'Space Mono', size: 10 },
+            callback: v => priceData ? `$${parseFloat(v).toFixed(2)}` : v
+          },
+          grid: { color: '#1e2d3d' }
+        }
       }
     }
   });
@@ -1130,13 +1455,41 @@ function renderScreenerGrid(data) {
         <div class="squeeze-bar"><div class="squeeze-fill ${squeezeCls}" style="width:${squeezeW}%"></div></div>
       </div>
       <div class="catalyst-text">📌 ${stock.catalyst}</div>
+      <div class="price-story" id="story-${stock.ticker}">
+        <div class="price-story-header">📖 PRICE STORY</div>
+        <div class="story-loading" style="font-size:10px;color:var(--text3)">Loading story...</div>
+      </div>
     `;
     card.addEventListener('click', () => {
       document.getElementById('projTicker').value = stock.ticker;
       switchTab('projection', document.querySelector('.tab-btn'));
     });
     grid.appendChild(card);
+    // Async load price story
+    loadPriceStoryForCard(stock.ticker);
   });
+}
+
+async function loadPriceStoryForCard(ticker) {
+  const el = document.getElementById(`story-${ticker}`);
+  if (!el) return;
+  try {
+    const cached = priceCache[ticker];
+    let closes = cached ? cached.closes : null;
+    if (!closes && getPolygonKey()) {
+      const pd = await fetchPolygonOHLC(ticker, 30);
+      closes = pd ? pd.closes : null;
+    }
+    const story = await buildPriceStory(ticker, closes);
+    el.innerHTML = `
+      <div class="price-story-header">📖 PRICE STORY</div>
+      ${story.pumpReason ? `<div class="story-text green" style="font-size:10px;margin-bottom:3px">▲ ${story.pumpReason}</div>` : ''}
+      ${story.dropReason ? `<div class="story-text red" style="font-size:10px;margin-bottom:3px">▼ ${story.dropReason}</div>` : ''}
+      ${story.keyLevel ? `<div class="story-text yellow" style="font-size:10px">⬛ KEY: ${story.keyLevel}</div>` : ''}
+    `;
+  } catch(e) {
+    el.innerHTML = `<div class="price-story-header">📖 PRICE STORY</div><div style="font-size:10px;color:var(--text3)">Data unavailable</div>`;
+  }
 }
 
 function filterScreener(filter, el) {
@@ -1171,6 +1524,27 @@ async function runScreener() {
       const base = SCREENER_UNIVERSE.find(s => s.ticker === ai.ticker) || {};
       return { ...base, ...ai };
     });
+
+    // Enrich with real Polygon data if key available
+    if (getPolygonKey()) {
+      await Promise.allSettled(screenerData.map(async stock => {
+        try {
+          const pd = await fetchPolygonOHLC(stock.ticker, 30);
+          if (pd && pd.closes.length >= 14) {
+            const stats = calcStatsFromCloses(pd.closes);
+            stock.signal = stats.signal;
+            stock.bull_prob = stats.bull_prob;
+            stock.bear_prob = stats.bear_prob;
+            stock.avg_perf = (stats.avg_perf >= 0 ? '+' : '') + stats.avg_perf.toFixed(1) + '%';
+            stock.confidence = stats.confidence;
+            stock.volScore = stats.volScore;
+          }
+          const quote = await fetchPolygonQuote(stock.ticker);
+          if (quote) stock.changePercent = quote.changePercent;
+        } catch(e) { /* keep AI data for this stock */ }
+      }));
+    }
+
     renderScreenerGrid(screenerData);
   } catch(e) {
     screenerData = [...FALLBACK_SCREENER];
@@ -1478,10 +1852,17 @@ async function runCoach() {
 // INIT
 // ============================================================
 document.addEventListener('DOMContentLoaded', () => {
-  // Check for API key
+  // Load all API keys from sessionStorage
   const stored = sessionStorage.getItem('edge_api_key');
   if (stored) window.ANTHROPIC_API_KEY = stored;
+  const polyStored = sessionStorage.getItem('edge_polygon_key');
+  if (polyStored) window.POLYGON_API_KEY = polyStored;
+  const finnStored = sessionStorage.getItem('edge_finnhub_key');
+  if (finnStored) window.FINNHUB_API_KEY = finnStored;
   if (!getApiKey()) setTimeout(showApiModal, 800);
+
+  // Fetch real watchlist prices if Polygon key exists
+  if (getPolygonKey()) fetchWatchlistPrices();
 
   // Initial screener render
   renderScreenerGrid(screenerData);
