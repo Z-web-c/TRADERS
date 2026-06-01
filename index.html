@@ -289,17 +289,7 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
     <input type="password" id="polygonKeyInput" class="input" placeholder="your polygon.io key..." style="margin-bottom:12px">
     <label class="label">FINNHUB API KEY <span style="color:var(--text3)">(for news / price stories)</span></label>
     <input type="password" id="finnhubKeyInput" class="input" placeholder="your finnhub key..." style="margin-bottom:16px">
-    <label class="label" style="margin-top:12px">ALPACA KEY <span style="color:var(--text3)">(paper trading)</span></label>
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-      <input type="password" id="alpacaKeyInput" class="input" placeholder="your alpaca paper key...">
-      <span id="alpacaKeyDot" style="width:8px;height:8px;border-radius:50%;background:var(--text3);flex-shrink:0"></span>
-    </div>
-    <label class="label">ALPACA SECRET <span style="color:var(--text3)">(paper trading)</span></label>
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
-      <input type="password" id="alpacaSecretInput" class="input" placeholder="your alpaca secret...">
-      <span id="alpacaSecretDot" style="width:8px;height:8px;border-radius:50%;background:var(--text3);flex-shrink:0"></span>
-    </div>
-    <p style="font-size:11px;color:var(--text3);margin-bottom:16px;margin-top:-8px">Free tiers work fine. Get keys at polygon.io, finnhub.io, and alpaca.markets</p>
+    <p style="font-size:11px;color:var(--text3);margin-bottom:16px;margin-top:-8px">Free tiers work fine. Get keys at polygon.io and finnhub.io</p>
     <div style="display:flex;gap:10px">
       <button class="btn btn-primary" onclick="saveApiKey()" style="flex:1">ACTIVATE EDGE//OS</button>
       <button class="btn btn-ghost" onclick="dismissModal()">SKIP</button>
@@ -845,7 +835,7 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px">
   <div>
     <div style="font-size:20px;font-weight:800;letter-spacing:1px">📋 PAPER TRADING ENGINE</div>
-    <div style="font-size:12px;color:var(--text2)" id="ptStatusLine">Connect Alpaca paper account to activate live trading</div>
+    <div style="font-size:12px;color:var(--text2)" id="ptStatusLine">Place trades manually or use AI Brain to auto-scan</div>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <button class="btn btn-primary" onclick="updateAllPositions()">🔄 UPDATE ALL POSITIONS</button>
@@ -890,7 +880,6 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
       </select>
       <div style="display:flex;gap:8px">
         <button class="btn btn-primary" style="flex:1" onclick="placePaperTrade()">⚡ PLACE TRADE</button>
-        <button class="btn btn-ghost" onclick="sendToAlpaca()" id="ptAlpacaBtn" title="Execute on Alpaca paper account">🤖 ALPACA</button>
       </div>
       <div id="ptOrderMsg" style="margin-top:8px;font-size:11px;display:none"></div>
     </div>
@@ -935,8 +924,8 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
 <div id="tab-autotrader" class="tab-panel">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px">
     <div>
-      <div style="font-size:20px;font-weight:800;letter-spacing:1px">🤖 ALPACA AUTO TRADER</div>
-      <div style="font-size:12px;color:var(--text2)" id="atStatusLine">Connect Alpaca paper account to activate</div>
+      <div style="font-size:20px;font-weight:800;letter-spacing:1px">🤖 AUTO TRADER</div>
+      <div style="font-size:12px;color:var(--text2)" id="atStatusLine">AI-powered autonomous trade scanner</div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn btn-primary" id="atScanBtn" onclick="runAiScan()">🤖 RUN AI SCAN</button>
@@ -955,10 +944,10 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
   </div>
 
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
-    <!-- Alpaca Positions -->
+    <!-- AI Positions -->
     <div class="panel">
-      <div class="panel-title">ALPACA POSITIONS</div>
-      <div id="atPositionsList"><div style="color:var(--text3);font-size:12px">No positions or not connected</div></div>
+      <div class="panel-title">AI SCAN RESULTS</div>
+      <div id="atPositionsList"><div style="color:var(--text3);font-size:12px">Run AI Scan to see results</div></div>
     </div>
     <!-- AI Decision Log -->
     <div class="panel">
@@ -1450,12 +1439,6 @@ function saveApiKey() {
   if (key) { sessionStorage.setItem('edge_api_key', key); window.ANTHROPIC_API_KEY = key; }
   if (polyKey) { sessionStorage.setItem('edge_polygon_key', polyKey); window.POLYGON_API_KEY = polyKey; }
   if (finnKey) { sessionStorage.setItem('edge_finnhub_key', finnKey); window.FINNHUB_API_KEY = finnKey; }
-  const alpacaKey = document.getElementById('alpacaKeyInput')?.value.trim();
-  const alpacaSecret = document.getElementById('alpacaSecretInput')?.value.trim();
-  if (alpacaKey) { sessionStorage.setItem('edge_alpaca_key', alpacaKey); window.ALPACA_KEY = alpacaKey; }
-  if (alpacaSecret) { sessionStorage.setItem('edge_alpaca_secret', alpacaSecret); window.ALPACA_SECRET = alpacaSecret; }
-  // Test Alpaca connection
-  if (alpacaKey && alpacaSecret) testAlpacaConnection();
   if (key) dismissModal();
 }
 
@@ -1489,8 +1472,8 @@ function switchTab(id, el) {
   document.getElementById('tab-' + id).classList.add('active');
   el.classList.add('active');
   if (id === 'premarket' && !window._pmLoaded) { window._pmLoaded = true; refreshPremarketData(); }
-  if (id === 'paper') { renderPtPositions(); renderPtLog(); if (getAlpacaKey()) loadAlpacaAccount(); }
-  if (id === 'autotrader') { if (getAlpacaKey()) loadAlpacaAccount(); generateAiAccuracyReport(); }
+  if (id === 'paper') { renderPtPositions(); renderPtLog(); }
+  if (id === 'autotrader') { generateAiAccuracyReport(); }
   if (id === 'papertrader') { ptRenderPortfolio(); ptRenderPositions(); }
   if (id === 'quant') generateAiAccuracyReport();
 }
@@ -2695,21 +2678,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // Init paper trading
   renderPtPositions();
   renderPtLog();
-  if (getAlpacaKey() && getAlpacaSecret()) testAlpacaConnection();
-  // Auto-refresh Alpaca every 30s during market hours
-  setInterval(async () => {
-    const now = new Date(); const h = now.getHours(); const m = now.getMinutes();
-    if (h > 9 || (h === 9 && m >= 30)) if (h < 16) if (getAlpacaKey()) {
-      try {
-        const [acct, positions] = await Promise.all([alpacaFetch('/v2/account'), alpacaFetch('/v2/positions')]);
-        alpacaAccount = acct; alpacaPositions = positions;
-        const atEl = document.getElementById('atPortfolio');
-        if (atEl) atEl.textContent = '$' + parseFloat(acct.portfolio_value).toLocaleString();
-        const atPosEl = document.getElementById('atPositionCount');
-        if (atPosEl) atPosEl.textContent = positions.length;
-      } catch(e) {}
-    }
-  }, 30000);
 
   // Initial projection chart (empty state)
   const ctx = document.getElementById('projChart');
@@ -2745,39 +2713,12 @@ document.addEventListener('keydown', e => {
 });
 
 // ============================================================
-// ALPACA HELPERS
-// ============================================================
-function getAlpacaKey() { return window.ALPACA_KEY || sessionStorage.getItem('edge_alpaca_key') || ''; }
-function getAlpacaSecret() { return window.ALPACA_SECRET || sessionStorage.getItem('edge_alpaca_secret') || ''; }
-function alpacaHeaders() {
-  return { 'APCA-API-KEY-ID': getAlpacaKey(), 'APCA-API-SECRET-KEY': getAlpacaSecret(), 'Content-Type': 'application/json' };
-}
-async function alpacaFetch(path, options={}) {
-  const res = await fetch('https://paper-api.alpaca.markets' + path, { ...options, headers: { ...alpacaHeaders(), ...(options.headers||{}) } });
-  if (!res.ok) { const e = await res.text(); throw new Error(`Alpaca ${res.status}: ${e.slice(0,200)}`); }
-  return res.json();
-}
-async function testAlpacaConnection() {
-  try {
-    await alpacaFetch('/v2/account');
-    const dot = document.getElementById('alpacaKeyDot');
-    if (dot) dot.style.background = 'var(--teal)';
-  } catch(e) {
-    const dot = document.getElementById('alpacaKeyDot');
-    if (dot) dot.style.background = 'var(--red)';
-    console.error('Alpaca connection failed:', e.message);
-  }
-}
-
-// ============================================================
 // PAPER TRADING ENGINE
 // ============================================================
 let ptSide = 'BUY';
 let ptChart = null;
 let ptChartSeries = null;
 let ptTickerDebounce = null;
-let alpacaPositions = [];
-let alpacaAccount = null;
 
 // --- STORAGE HELPERS ---
 function ptGetTrades() { try { return JSON.parse(localStorage.getItem('edgeos_trades') || '[]'); } catch(e) { return []; } }
@@ -3195,99 +3136,6 @@ function exportTradeLog() {
   const a = document.createElement('a'); a.href = url; a.download = 'edgeos_trades.csv'; a.click();
 }
 
-// --- ALPACA INTEGRATION ---
-async function loadAlpacaAccount() {
-  if (!getAlpacaKey() || !getAlpacaSecret()) {
-    const sl = document.getElementById('ptStatusLine');
-    if (sl) sl.textContent = 'Add Alpaca keys in settings to connect paper account';
-    return;
-  }
-  try {
-    const [account, clock] = await Promise.all([
-      alpacaFetch('/v2/account'),
-      alpacaFetch('/v2/clock')
-    ]);
-    alpacaAccount = account;
-    const portfolioEl = document.getElementById('ptPortfolio');
-    const cashEl = document.getElementById('ptCash');
-    const dayPnlEl = document.getElementById('ptDayPnl');
-    const totalRetEl = document.getElementById('ptTotalReturn');
-    const buyPowEl = document.getElementById('ptBuyPower');
-    const mktEl = document.getElementById('ptMarketStatus');
-    if (portfolioEl) portfolioEl.textContent = '$' + parseFloat(account.portfolio_value).toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2});
-    if (cashEl) cashEl.textContent = '$' + parseFloat(account.cash).toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2});
-    if (buyPowEl) buyPowEl.textContent = '$' + parseFloat(account.buying_power).toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2});
-    const dayPnl = parseFloat(account.equity) - parseFloat(account.last_equity);
-    const dayPnlPct = (dayPnl / parseFloat(account.last_equity) * 100).toFixed(2);
-    if (dayPnlEl) { dayPnlEl.textContent = `${dayPnl>=0?'+':''}$${dayPnl.toFixed(2)} (${dayPnlPct}%)`; dayPnlEl.style.color = dayPnl >= 0 ? 'var(--teal)' : 'var(--red)'; }
-    const totalRet = ((parseFloat(account.equity) - 100000) / 100000 * 100).toFixed(2);
-    if (totalRetEl) { totalRetEl.textContent = `${totalRet>=0?'+':''}${totalRet}%`; totalRetEl.style.color = parseFloat(totalRet) >= 0 ? 'var(--teal)' : 'var(--red)'; }
-    if (mktEl) { mktEl.textContent = clock.is_open ? '● OPEN' : '● CLOSED'; mktEl.style.color = clock.is_open ? 'var(--teal)' : 'var(--red)'; }
-    const sl = document.getElementById('ptStatusLine');
-    if (sl) sl.textContent = `Connected · ${clock.is_open ? 'Market OPEN' : 'Market CLOSED · Next open: ' + new Date(clock.next_open).toLocaleTimeString()}`;
-    // Also update autotrader dashboard
-    const atPortfolioEl = document.getElementById('atPortfolio');
-    const atCashEl = document.getElementById('atCash');
-    const atDayPnlEl = document.getElementById('atDayPnl');
-    const atTotalRetEl = document.getElementById('atTotalReturn');
-    const atMktEl = document.getElementById('atMarket');
-    const atSl = document.getElementById('atStatusLine');
-    if (atPortfolioEl) atPortfolioEl.textContent = '$' + parseFloat(account.portfolio_value).toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2});
-    if (atCashEl) atCashEl.textContent = '$' + parseFloat(account.cash).toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2});
-    if (atDayPnlEl) { atDayPnlEl.textContent = `${dayPnl>=0?'+':''}$${dayPnl.toFixed(2)}`; atDayPnlEl.style.color = dayPnl >= 0 ? 'var(--teal)' : 'var(--red)'; }
-    if (atTotalRetEl) { atTotalRetEl.textContent = `${totalRet>=0?'+':''}${totalRet}%`; atTotalRetEl.style.color = parseFloat(totalRet) >= 0 ? 'var(--teal)' : 'var(--red)'; }
-    if (atMktEl) { atMktEl.textContent = clock.is_open ? '● OPEN' : '● CLOSED'; atMktEl.style.color = clock.is_open ? 'var(--teal)' : 'var(--red)'; }
-    if (atSl) atSl.textContent = `Connected · ${clock.is_open ? 'Market OPEN' : 'Market CLOSED'}`;
-    const positions = await alpacaFetch('/v2/positions');
-    alpacaPositions = positions;
-    const atPosCountEl = document.getElementById('atPositionCount');
-    if (atPosCountEl) atPosCountEl.textContent = positions.length;
-    const atPosList = document.getElementById('atPositionsList');
-    if (atPosList) {
-      atPosList.innerHTML = positions.length ? positions.map(p => {
-        const unreal = parseFloat(p.unrealized_pl);
-        const unrPct = parseFloat(p.unrealized_plpc) * 100;
-        return `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)">
-          <div><span class="mono" style="color:var(--teal);font-weight:700">${p.symbol}</span> <span style="font-size:10px;color:var(--text2)">${p.qty} shs</span></div>
-          <div style="text-align:right"><span class="mono" style="color:${unreal>=0?'var(--teal)':'var(--red)'};">${unreal>=0?'+':''}$${unreal.toFixed(2)}</span> <span style="font-size:10px;color:var(--text3)">(${unrPct>=0?'+':''}${unrPct.toFixed(1)}%)</span></div>
-        </div>`;
-      }).join('') : '<div style="color:var(--text3);font-size:12px">No open positions</div>';
-    }
-  } catch(e) {
-    console.error('[Alpaca]', e.message);
-    const sl = document.getElementById('ptStatusLine');
-    if (sl) sl.textContent = 'Alpaca connection error: ' + e.message.slice(0, 80);
-  }
-}
-
-async function sendToAlpaca() {
-  if (!getAlpacaKey() || !getAlpacaSecret()) { showToast('Add Alpaca keys first', 'error'); return; }
-  const ticker = document.getElementById('ptTicker').value.trim().toUpperCase();
-  const entry = parseFloat(document.getElementById('ptEntry').value);
-  const shares = parseInt(document.getElementById('ptShares').value) || 1;
-  const stop = parseFloat(document.getElementById('ptStop').value);
-  const target = parseFloat(document.getElementById('ptTarget').value);
-  if (!ticker || isNaN(entry) || isNaN(stop) || isNaN(target)) { showToast('Fill in all fields', 'error'); return; }
-  try {
-    const clock = await alpacaFetch('/v2/clock');
-    if (!clock.is_open) { showToast('Market is closed', 'error'); return; }
-    const order = await alpacaFetch('/v2/orders', {
-      method: 'POST',
-      body: JSON.stringify({
-        symbol: ticker, qty: String(shares), side: ptSide === 'BUY' ? 'buy' : 'sell',
-        type: 'limit', limit_price: String(entry), time_in_force: 'gtc',
-        order_class: 'bracket',
-        stop_loss: { stop_price: String(stop) },
-        take_profit: { limit_price: String(target) }
-      })
-    });
-    showToast(`Order placed on Alpaca: ${ticker} ${shares}sh @ $${entry}`);
-    console.log('[Alpaca Order]', order);
-    addToAutoTraderLog(`ORDER PLACED — ${ticker} ${ptSide} ${shares}sh @ $${entry}, Stop $${stop}, Target $${target} | Order ID: ${order.id}`, 'success');
-  } catch(e) {
-    showToast('Alpaca order failed: ' + e.message.slice(0,80), 'error');
-  }
-}
 
 // --- TOAST ---
 function showToast(msg, type='success') {
@@ -3327,26 +3175,19 @@ function renderAutoTraderLog() {
 
 async function runAiScan() {
   if (autoTraderRunning) { showToast('Scan already running', 'info'); return; }
-  if (!getAlpacaKey()) { showToast('Add Alpaca keys to use Auto Trader', 'error'); return; }
   autoTraderRunning = true;
   const btn = document.getElementById('atScanBtn');
   if (btn) { btn.disabled = true; btn.textContent = '⏳ SCANNING...'; }
   addToAutoTraderLog('AI Scan initiated...', 'info');
   try {
-    const clock = await alpacaFetch('/v2/clock');
-    if (!clock.is_open) { addToAutoTraderLog('Market is CLOSED — scan aborted', 'warning'); showToast('Market is closed', 'error'); return; }
-    const account = await alpacaFetch('/v2/account');
-    const portfolioValue = parseFloat(account.portfolio_value);
-    const cash = parseFloat(account.cash);
-    const currentPositions = await alpacaFetch('/v2/positions');
-    const maxRisk = portfolioValue * 0.02;
-    addToAutoTraderLog(`Account: $${portfolioValue.toFixed(0)} portfolio, $${cash.toFixed(0)} cash, ${currentPositions.length} open positions`, 'info');
-    if (currentPositions.length >= 5) { addToAutoTraderLog('Max 5 positions reached — skipping scan', 'warning'); return; }
     const defaultCandidates = ['NVDA','AMD','AAPL','TSLA','META','MSFT','GOOGL','AMZN','SPY','QQQ'];
     const screenerCandidates = (window.screenerData || []).slice(0, 10).map(s => s.ticker);
     const candidates = screenerCandidates.length >= 5 ? screenerCandidates : defaultCandidates;
+    const account = { portfolio_value: 100000, cash: 100000 };
+    const currentPositions = [];
+    const maxRisk = 2000;
     addToAutoTraderLog(`Analyzing ${candidates.length} candidates: ${candidates.join(', ')}`, 'info');
-    for (let i = 0; i < candidates.length && currentPositions.length < 5; i += 3) {
+    for (let i = 0; i < candidates.length; i += 3) {
       const batch = candidates.slice(i, i+3);
       await Promise.allSettled(batch.map(ticker => analyzeAndMaybeExecute(ticker, account, currentPositions, maxRisk)));
     }
@@ -3402,18 +3243,7 @@ async function analyzeAndMaybeExecute(ticker, account, currentPositions, maxRisk
     if (decision.confidence < 65) { addToAutoTraderLog(`${ticker} — SKIP: confidence ${decision.confidence}% < 65%`, 'warning'); return; }
     if (decision.risk_amount > maxRisk) { addToAutoTraderLog(`${ticker} — SKIP: risk $${decision.risk_amount} > max $${maxRisk.toFixed(0)}`, 'warning'); return; }
     if (decision.limit_price * decision.shares > cash) { addToAutoTraderLog(`${ticker} — SKIP: insufficient buying power`, 'warning'); return; }
-    const side = decision.action === 'SHORT' ? 'sell' : 'buy';
-    const order = await alpacaFetch('/v2/orders', {
-      method: 'POST',
-      body: JSON.stringify({
-        symbol: ticker, qty: String(decision.shares), side,
-        type: 'limit', limit_price: String(decision.limit_price), time_in_force: 'gtc',
-        order_class: 'bracket',
-        stop_loss: { stop_price: String(decision.stop_loss) },
-        take_profit: { limit_price: String(decision.take_profit) }
-      })
-    });
-    addToAutoTraderLog(`ORDER PLACED — ${ticker} ${decision.action} ${decision.shares}sh @ $${decision.limit_price}, Stop $${decision.stop_loss}, Target $${decision.take_profit} | ID: ${order.id}`, 'success');
+    addToAutoTraderLog(`SETUP FOUND — ${ticker} ${decision.action} ${decision.shares}sh @ $${decision.limit_price}, Stop $${decision.stop_loss}, Target $${decision.take_profit} | Pattern: ${decision.pattern} (${decision.confidence}% conf)`, 'success');
     currentPositions.push({ symbol: ticker });
   } catch(e) {
     addToAutoTraderLog(`${ticker} — ERROR: ${e.message.slice(0,80)}`, 'error');
@@ -3544,13 +3374,6 @@ function generateAiAccuracyReport() {
   `;
 }
 
-// Init Alpaca from sessionStorage on load
-(function() {
-  const alpacaStored = sessionStorage.getItem('edge_alpaca_key');
-  if (alpacaStored) window.ALPACA_KEY = alpacaStored;
-  const alpacaSecretStored = sessionStorage.getItem('edge_alpaca_secret');
-  if (alpacaSecretStored) window.ALPACA_SECRET = alpacaSecretStored;
-})();
 
 // ============================================================
 // PAPER TRADER — STATE & STORAGE
