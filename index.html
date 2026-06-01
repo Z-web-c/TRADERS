@@ -474,44 +474,41 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
 <div id="tab-screener" class="tab-panel">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px">
     <div>
-      <div style="font-size:16px;font-weight:800">SMALL-CAP ROCKET SCREENER</div>
-      <div style="font-size:12px;color:var(--text2)">High-volatility plays with 2x-10x potential</div>
+      <div style="font-size:16px;font-weight:800">HIGH-PROBABILITY STOCK SCREENER</div>
+      <div style="font-size:12px;color:var(--text2)">Liquid, confirmed setups — targeting 70%+ win rate</div>
     </div>
     <button class="btn btn-primary" onclick="runScreener()">⚡ SCREEN NOW</button>
   </div>
 
-  <!-- Smart Money Strip -->
+  <!-- Market Pulse -->
+  <div id="screenerMarketBanner" style="display:none;background:rgba(255,61,90,0.12);border:1px solid var(--red);border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:12px;color:var(--red);font-weight:700"></div>
   <div id="smartMoneyStrip" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;margin-bottom:20px">
     <div class="panel" style="padding:14px">
-      <div class="panel-title" style="margin-bottom:8px">🔥 UNUSUAL VOLUME</div>
-      <div id="smVolume" style="font-size:11px;color:var(--text3)">Click SCREEN NOW to populate</div>
+      <div class="panel-title" style="margin-bottom:8px">📈 SPY</div>
+      <div id="smSPY" style="font-size:11px;color:var(--text3)">Click SCREEN NOW</div>
     </div>
     <div class="panel" style="padding:14px">
-      <div class="panel-title" style="margin-bottom:8px">⚡ SQUEEZE RADAR</div>
-      <div id="smSqueeze" style="font-size:11px;color:var(--text3)">Short interest + rising price</div>
-    </div>
-    <div class="panel" style="padding:14px">
-      <div class="panel-title" style="margin-bottom:8px">📊 MOST ACTIVE</div>
-      <div id="smActive" style="font-size:11px;color:var(--text3)">Loading...</div>
+      <div class="panel-title" style="margin-bottom:8px">📊 QQQ</div>
+      <div id="smQQQ" style="font-size:11px;color:var(--text3)">Click SCREEN NOW</div>
     </div>
     <div class="panel" style="padding:14px">
       <div class="panel-title" style="margin-bottom:8px">💡 MARKET PULSE</div>
-      <div id="smPulse" style="font-size:11px;color:var(--text3)">Loading...</div>
+      <div id="smPulse" style="font-size:11px;color:var(--text3)">—</div>
+    </div>
+    <div class="panel" style="padding:14px">
+      <div class="panel-title" style="margin-bottom:8px">🏆 BEST SECTOR</div>
+      <div id="smSector" style="font-size:11px;color:var(--text3)">—</div>
     </div>
   </div>
 
   <!-- Filters -->
   <div class="chips" id="screenerFilter">
     <div class="chip active" onclick="filterScreener('ALL',this)">ALL</div>
-    <div class="chip" onclick="filterScreener('BUY',this)">✅ BUY SIGNALS</div>
-    <div class="chip" onclick="filterScreener('SELL',this)">❌ SELL SIGNALS</div>
-    <div class="chip" onclick="filterScreener('STRONG',this)">💪 STRONG ONLY</div>
-    <div class="chip" onclick="filterScreener('RUNNERS',this)">🚀 RUNNERS</div>
-    <div class="chip" onclick="filterScreener('BIOTECH',this)">💊 BIOTECH</div>
-    <div class="chip" onclick="filterScreener('SQUEEZE',this)">⚡ SHORT SQUEEZE</div>
-    <div class="chip" onclick="filterScreener('EV',this)">🔋 EV/CLEAN</div>
-    <div class="chip" onclick="filterScreener('MICROAI',this)">🤖 MICRO AI</div>
-    <div class="chip" onclick="filterScreener('MICROCAP',this)">📱 MICROCAP TECH</div>
+    <div class="chip" onclick="filterScreener('ELITE',this)">⭐ ELITE SETUPS</div>
+    <div class="chip" onclick="filterScreener('BREAKOUT',this)">🚀 BREAKOUTS</div>
+    <div class="chip" onclick="filterScreener('EMABOUNCE',this)">📐 EMA BOUNCES</div>
+    <div class="chip" onclick="filterScreener('SECTOR',this)">🏆 SECTOR LEADERS</div>
+    <div class="chip" onclick="filterScreener('HIGHVOL',this)">🔥 HIGH VOLUME</div>
   </div>
 
   <div id="screenerLoading" class="loading"><div class="spinner"></div>SCANNING UNIVERSE...</div>
@@ -522,17 +519,17 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
   <div class="panel" style="margin-top:0">
     <div class="panel-title">CUSTOM SCREENER — AI NATURAL LANGUAGE</div>
     <label class="label">DESCRIBE WHAT YOU'RE LOOKING FOR</label>
-    <textarea id="customScreenerText" class="input" placeholder="e.g. Low float biotech stocks under $5 with FDA catalysts in Q2, or find me short squeeze setups with high short interest..." style="margin-bottom:12px;min-height:80px"></textarea>
+    <textarea id="customScreenerText" class="input" placeholder="e.g. Liquid tech stocks breaking out on high volume, or find EMA bounce setups in mega-cap names..." style="margin-bottom:12px;min-height:80px"></textarea>
     <button class="btn btn-primary" onclick="runCustomScreener()">🤖 FIND MY SETUPS</button>
-    <div id="customLoading" class="loading" style="margin-top:12px"><div class="spinner"></div>HUNTING ROCKETS...</div>
+    <div id="customLoading" class="loading" style="margin-top:12px"><div class="spinner"></div>ANALYZING...</div>
     <div id="customOutput" class="output-box" style="display:none;margin-top:12px"></div>
   </div>
 
   <!-- Gap Scanner -->
   <div class="gap-scanner">
     <div class="panel-title">🔭 GAP SCANNER — MORNING CATALYST FILTER</div>
-    <p style="font-size:12px;color:var(--text2);margin-bottom:12px">Paste today's pre-market gainers from Finviz, Trade Ideas, or your broker. Claude will instantly rank them by follow-through probability and identify which have real catalysts vs noise.</p>
-    <textarea id="gapScannerText" class="input" placeholder="Paste pre-market movers here... e.g.:&#10;SOUN +28% — partnership news&#10;BBAI +15% — earnings beat&#10;FFIE +40% — reverse split&#10;RXRX +12% — FDA grant" style="margin-bottom:12px;min-height:100px"></textarea>
+    <p style="font-size:12px;color:var(--text2);margin-bottom:12px">Paste today's pre-market movers. Claude ranks them by follow-through probability and identifies real catalysts vs noise.</p>
+    <textarea id="gapScannerText" class="input" placeholder="Paste pre-market movers here..." style="margin-bottom:12px;min-height:80px"></textarea>
     <button class="btn btn-primary" onclick="runGapScanner()">🔭 ANALYZE GAP LIST</button>
     <div id="gapLoading" class="loading" style="margin-top:12px"><div class="spinner"></div>ANALYZING PRE-MARKET MOVERS...</div>
     <div id="gapOutput" class="output-box" style="display:none;margin-top:12px"></div>
@@ -1757,230 +1754,381 @@ async function runStressTest() {
 async function runBearCase() { await runStressTest(); }
 
 // ============================================================
-// TAB 2: STOCK SCREENER
+// TAB 2: STOCK SCREENER — HIGH-PROBABILITY EDITION
 // ============================================================
-const SCREENER_UNIVERSE = [
-  // Small Cap Momentum & Biotech
-  { ticker:'SOUN', name:'SoundHound AI', category:'MICROAI', float:'Micro', floatShares:62, shortPct:24, volScore:9, catalyst:'AI partnership deals / earnings beat potential' },
-  { ticker:'BBAI', name:'BigBear.ai', category:'MICROAI', float:'Micro', floatShares:45, shortPct:19, volScore:8, catalyst:'Government AI contracts / quarterly earnings' },
-  { ticker:'RXRX', name:'Recursion Pharma', category:'BIOTECH', float:'Small', floatShares:180, shortPct:22, volScore:8, catalyst:'AI drug discovery partnership / FDA IND filing' },
-  { ticker:'CLOV', name:'Clover Health', category:'BIOTECH', float:'Small', floatShares:160, shortPct:16, volScore:7, catalyst:'Medicare Advantage enrollment update' },
-  { ticker:'TNXP', name:'Tonix Pharmaceuticals', category:'BIOTECH', float:'Micro', floatShares:8, shortPct:31, volScore:10, catalyst:'FDA approval / Phase 3 trial results' },
-  { ticker:'CRDF', name:'Cardiff Oncology', category:'BIOTECH', float:'Micro', floatShares:12, shortPct:28, volScore:10, catalyst:'Clinical trial data readout' },
-  { ticker:'ADTX', name:'Aditxt Inc', category:'BIOTECH', float:'Micro', floatShares:3, shortPct:15, volScore:10, catalyst:'Merger/acquisition news' },
-  { ticker:'GOVX', name:'GeoVax Labs', category:'BIOTECH', float:'Micro', floatShares:7, shortPct:22, volScore:9, catalyst:'HIV/cancer vaccine trial results' },
-  // Small Cap Tech
-  { ticker:'AITX', name:'AI Tech Solutions', category:'MICROCAP', float:'Micro', floatShares:5, shortPct:12, volScore:9, catalyst:'Security robot contract wins' },
-  { ticker:'PXLW', name:'Pixelworks', category:'MICROCAP', float:'Small', floatShares:38, shortPct:14, volScore:7, catalyst:'Display chip design wins / partnerships' },
-  { ticker:'HOLO', name:'MicroCloud Hologram', category:'MICROAI', float:'Micro', floatShares:6, shortPct:18, volScore:9, catalyst:'Holographic tech contracts / earnings' },
-  { ticker:'BSFC', name:'Blue Star Foods', category:'MICROCAP', float:'Micro', floatShares:4, shortPct:8, volScore:8, catalyst:'Reverse merger / acquisition news' },
-  // High-Volatility EV & Runners
-  { ticker:'FFIE', name:'Faraday Future', category:'EV', float:'Micro', floatShares:15, shortPct:38, volScore:10, catalyst:'Production milestone / funding announcement' },
-  { ticker:'NKLA', name:'Nikola Corp', category:'EV', float:'Small', floatShares:120, shortPct:27, volScore:8, catalyst:'Hydrogen truck delivery / fleet deals' },
-  { ticker:'CENN', name:'Cenntro Electric', category:'EV', float:'Small', floatShares:50, shortPct:20, volScore:8, catalyst:'Fleet order announcement / partnership' },
-  { ticker:'WKHS', name:'Workhorse Group', category:'EV', float:'Small', floatShares:80, shortPct:25, volScore:8, catalyst:'USPS truck contract / delivery milestone' },
-  { ticker:'MULN', name:'Mullen Automotive', category:'EV', float:'Micro', floatShares:20, shortPct:33, volScore:9, catalyst:'Vehicle delivery / DOE funding' },
-  { ticker:'VINC', name:'Vincera Pharma', category:'BIOTECH', float:'Micro', floatShares:5, shortPct:14, volScore:9, catalyst:'Drug licensing deal / Phase 2 data' },
-  { ticker:'MYNZ', name:'Mainz Biomed', category:'BIOTECH', float:'Micro', floatShares:9, shortPct:19, volScore:9, catalyst:'CRC screening partnership expansion' },
-  { ticker:'DRUG', name:'Bright Health', category:'BIOTECH', float:'Small', floatShares:65, shortPct:17, volScore:7, catalyst:'Restructuring update / asset sale' }
+
+const SCREENER_WATCHLIST = [
+  { ticker:'NVDA',  name:'NVIDIA Corp',         category:'MEGA_TECH' },
+  { ticker:'AMD',   name:'Advanced Micro Devices',category:'MEGA_TECH' },
+  { ticker:'AAPL',  name:'Apple Inc',            category:'MEGA_TECH' },
+  { ticker:'MSFT',  name:'Microsoft Corp',       category:'MEGA_TECH' },
+  { ticker:'GOOGL', name:'Alphabet Inc',         category:'MEGA_TECH' },
+  { ticker:'META',  name:'Meta Platforms',       category:'MEGA_TECH' },
+  { ticker:'AMZN',  name:'Amazon.com',           category:'MEGA_TECH' },
+  { ticker:'TSLA',  name:'Tesla Inc',            category:'MEGA_TECH' },
+  { ticker:'AVGO',  name:'Broadcom Inc',         category:'MEGA_TECH' },
+  { ticker:'ARM',   name:'Arm Holdings',         category:'MEGA_TECH' },
+  { ticker:'PLTR',  name:'Palantir Technologies',category:'GROWTH' },
+  { ticker:'CRM',   name:'Salesforce Inc',       category:'GROWTH' },
+  { ticker:'NOW',   name:'ServiceNow Inc',       category:'GROWTH' },
+  { ticker:'SHOP',  name:'Shopify Inc',          category:'GROWTH' },
+  { ticker:'UBER',  name:'Uber Technologies',    category:'GROWTH' },
+  { ticker:'NFLX',  name:'Netflix Inc',          category:'GROWTH' },
+  { ticker:'SMCI',  name:'Super Micro Computer', category:'GROWTH' },
+  { ticker:'TSM',   name:'Taiwan Semiconductor', category:'GROWTH' },
+  { ticker:'ORCL',  name:'Oracle Corp',          category:'GROWTH' },
+  { ticker:'ADBE',  name:'Adobe Inc',            category:'GROWTH' },
+  { ticker:'SPY',   name:'S&P 500 ETF',          category:'ETF' },
+  { ticker:'QQQ',   name:'Nasdaq 100 ETF',       category:'ETF' },
+  { ticker:'IWM',   name:'Russell 2000 ETF',     category:'ETF' },
+  { ticker:'XLK',   name:'Tech Sector ETF',      category:'SECTOR_ETF' },
+  { ticker:'XLF',   name:'Financial Sector ETF', category:'SECTOR_ETF' },
+  { ticker:'XLE',   name:'Energy Sector ETF',    category:'SECTOR_ETF' },
+  { ticker:'XLV',   name:'Health Care ETF',      category:'SECTOR_ETF' },
+  { ticker:'XLI',   name:'Industrial ETF',       category:'SECTOR_ETF' },
+  { ticker:'XLC',   name:'Comm Services ETF',    category:'SECTOR_ETF' }
 ];
 
-const FALLBACK_SCREENER = [
-  { ticker:'SOUN', name:'SoundHound AI', signal:'BUY', bull_prob:72, bear_prob:28, avg_perf:'+34.2%', robustness:4, confidence:8, category:'MICROAI', float:'Micro', floatShares:62, shortPct:24, volScore:9, catalyst:'AI partnership deals / earnings beat potential' },
-  { ticker:'BBAI', name:'BigBear.ai', signal:'BUY', bull_prob:65, bear_prob:35, avg_perf:'+28.7%', robustness:3, confidence:7, category:'MICROAI', float:'Micro', floatShares:45, shortPct:19, volScore:8, catalyst:'Government AI contracts / quarterly earnings' },
-  { ticker:'RXRX', name:'Recursion Pharma', signal:'BUY', bull_prob:68, bear_prob:32, avg_perf:'+41.5%', robustness:4, confidence:7, category:'BIOTECH', float:'Small', floatShares:180, shortPct:22, volScore:8, catalyst:'AI drug discovery partnership / FDA IND filing' },
-  { ticker:'CLOV', name:'Clover Health', signal:'HOLD', bull_prob:52, bear_prob:48, avg_perf:'+8.3%', robustness:3, confidence:5, category:'BIOTECH', float:'Small', floatShares:160, shortPct:16, volScore:7, catalyst:'Medicare Advantage enrollment update' },
-  { ticker:'TNXP', name:'Tonix Pharma', signal:'BUY', bull_prob:74, bear_prob:26, avg_perf:'+89.4%', robustness:4, confidence:8, category:'BIOTECH', float:'Micro', floatShares:8, shortPct:31, volScore:10, catalyst:'FDA approval / Phase 3 trial results' },
-  { ticker:'CRDF', name:'Cardiff Oncology', signal:'BUY', bull_prob:71, bear_prob:29, avg_perf:'+112.8%', robustness:3, confidence:7, category:'BIOTECH', float:'Micro', floatShares:12, shortPct:28, volScore:10, catalyst:'Clinical trial data readout' },
-  { ticker:'ADTX', name:'Aditxt Inc', signal:'HOLD', bull_prob:48, bear_prob:52, avg_perf:'-4.2%', robustness:2, confidence:4, category:'BIOTECH', float:'Micro', floatShares:3, shortPct:15, volScore:10, catalyst:'Merger/acquisition news' },
-  { ticker:'GOVX', name:'GeoVax Labs', signal:'BUY', bull_prob:67, bear_prob:33, avg_perf:'+58.9%', robustness:3, confidence:7, category:'BIOTECH', float:'Micro', floatShares:7, shortPct:22, volScore:9, catalyst:'HIV/cancer vaccine trial results' },
-  { ticker:'AITX', name:'AI Tech Solutions', signal:'BUY', bull_prob:63, bear_prob:37, avg_perf:'+47.2%', robustness:3, confidence:6, category:'MICROCAP', float:'Micro', floatShares:5, shortPct:12, volScore:9, catalyst:'Security robot contract wins' },
-  { ticker:'PXLW', name:'Pixelworks', signal:'HOLD', bull_prob:54, bear_prob:46, avg_perf:'+11.8%', robustness:3, confidence:5, category:'MICROCAP', float:'Small', floatShares:38, shortPct:14, volScore:7, catalyst:'Display chip design wins / partnerships' },
-  { ticker:'HOLO', name:'MicroCloud Hologram', signal:'BUY', bull_prob:69, bear_prob:31, avg_perf:'+78.4%', robustness:3, confidence:7, category:'MICROAI', float:'Micro', floatShares:6, shortPct:18, volScore:9, catalyst:'Holographic tech contracts / earnings' },
-  { ticker:'FFIE', name:'Faraday Future', signal:'SELL', bull_prob:31, bear_prob:69, avg_perf:'-38.7%', robustness:2, confidence:6, category:'EV', float:'Micro', floatShares:15, shortPct:38, volScore:10, catalyst:'Production milestone / funding announcement' },
-  { ticker:'NKLA', name:'Nikola Corp', signal:'SELL', bull_prob:36, bear_prob:64, avg_perf:'-22.4%', robustness:2, confidence:6, category:'EV', float:'Small', floatShares:120, shortPct:27, volScore:8, catalyst:'Hydrogen truck delivery / fleet deals' },
-  { ticker:'CENN', name:'Cenntro Electric', signal:'HOLD', bull_prob:49, bear_prob:51, avg_perf:'-2.1%', robustness:2, confidence:4, category:'EV', float:'Small', floatShares:50, shortPct:20, volScore:8, catalyst:'Fleet order announcement / partnership' },
-  { ticker:'WKHS', name:'Workhorse Group', signal:'HOLD', bull_prob:51, bear_prob:49, avg_perf:'+5.6%', robustness:2, confidence:5, category:'EV', float:'Small', floatShares:80, shortPct:25, volScore:8, catalyst:'USPS truck contract / delivery milestone' },
-  { ticker:'MULN', name:'Mullen Automotive', signal:'SELL', bull_prob:29, bear_prob:71, avg_perf:'-51.3%', robustness:2, confidence:5, category:'EV', float:'Micro', floatShares:20, shortPct:33, volScore:9, catalyst:'Vehicle delivery / DOE funding' },
-  { ticker:'VINC', name:'Vincera Pharma', signal:'BUY', bull_prob:66, bear_prob:34, avg_perf:'+45.7%', robustness:3, confidence:7, category:'BIOTECH', float:'Micro', floatShares:5, shortPct:14, volScore:9, catalyst:'Drug licensing deal / Phase 2 data' },
-  { ticker:'MYNZ', name:'Mainz Biomed', signal:'BUY', bull_prob:70, bear_prob:30, avg_perf:'+62.3%', robustness:3, confidence:7, category:'BIOTECH', float:'Micro', floatShares:9, shortPct:19, volScore:9, catalyst:'CRC screening partnership expansion' },
-  { ticker:'DRUG', name:'Bright Health', signal:'HOLD', bull_prob:53, bear_prob:47, avg_perf:'+7.9%', robustness:2, confidence:4, category:'BIOTECH', float:'Small', floatShares:65, shortPct:17, volScore:7, catalyst:'Restructuring update / asset sale' },
-  { ticker:'BSFC', name:'Blue Star Foods', signal:'HOLD', bull_prob:47, bear_prob:53, avg_perf:'-8.4%', robustness:1, confidence:3, category:'MICROCAP', float:'Micro', floatShares:4, shortPct:8, volScore:8, catalyst:'Reverse merger / acquisition news' }
-];
+// 5-minute result cache
+let _screenerCache = null;
+let _screenerCacheTime = 0;
+screenerData = [];
 
-screenerData = [...FALLBACK_SCREENER];
+// EMA helper (reuse pt2EMA if available, else inline)
+function screenerEMA(prices, period) {
+  if (!prices || prices.length < 2) return prices?.[prices.length-1] || 0;
+  const k = 2 / (period + 1);
+  let ema = prices[0];
+  for (let i = 1; i < prices.length; i++) ema = prices[i] * k + ema * (1 - k);
+  return ema;
+}
+
+// RSI helper
+function screenerRSI(closes, period = 14) {
+  if (closes.length < period + 1) return 50;
+  let gains = 0, losses = 0;
+  for (let i = closes.length - period; i < closes.length; i++) {
+    const d = closes[i] - closes[i - 1];
+    if (d > 0) gains += d; else losses -= d;
+  }
+  const rs = gains / Math.max(losses, 0.0001);
+  return 100 - 100 / (1 + rs);
+}
+
+// Win Probability Score
+function calcWinScore(bars) {
+  if (!bars || bars.length < 20) return null;
+  const closes = bars.map(b => b.c);
+  const vols   = bars.map(b => b.v);
+  const ema9   = screenerEMA(closes, 9);
+  const ema21  = screenerEMA(closes, 21);
+  const rsi    = screenerRSI(closes);
+  const cur    = closes[closes.length - 1];
+  const prev   = closes[closes.length - 2];
+  const avg20v = vols.slice(-20).reduce((a,b)=>a+b,0) / 20;
+  const todayV = vols[vols.length - 1];
+  const volRatio = todayV / Math.max(avg20v, 1);
+  const todayChg = ((cur - prev) / Math.max(prev, 0.01)) * 100;
+  const high52  = Math.max(...bars.map(b => b.h));
+
+  let score = 50;
+
+  // Trend
+  if (cur > ema9 && ema9 > ema21) score += 25;
+  else if (cur > ema21)           score += 15;
+  else                            score -= 20;
+
+  // Volume
+  if      (volRatio > 2.0) score += 20;
+  else if (volRatio > 1.5) score += 15;
+  else if (volRatio > 1.2) score += 10;
+  else if (volRatio < 0.7) score -= 10;
+
+  // RSI sweet spot
+  if      (rsi >= 50 && rsi <= 65) score += 15;
+  else if (rsi >= 45 && rsi <= 70) score += 10;
+  else if (rsi > 75 || rsi < 35)  score -= 15;
+
+  // Today's price action
+  if      (todayChg > 2)  score += 15;
+  else if (todayChg > 1)  score += 10;
+  else if (todayChg > 0)  score += 5;
+  else if (todayChg < -1) score -= 10;
+
+  // Volume liquidity penalty
+  if (avg20v < 1000000) score -= 20;
+
+  // Big down day penalty
+  if (todayChg < -3) score -= 10;
+
+  score = Math.max(0, Math.min(100, score));
+
+  // Detect pattern category
+  const high20 = Math.max(...bars.slice(-20).map(b => b.h));
+  const nearEMA21 = Math.abs(cur - ema21) / ema21 < 0.015;
+  let patternCat = 'TREND';
+  if (cur >= high20 * 0.99 && volRatio > 1.3) patternCat = 'BREAKOUT';
+  else if (nearEMA21 && cur > ema21 && ema9 > ema21) patternCat = 'EMABOUNCE';
+
+  return { score, ema9, ema21, rsi, cur, prev, avg20v, todayV, volRatio, todayChg, high52, patternCat };
+}
+
+function scoreLabel(s) {
+  if (s >= 90) return { text: 'ELITE SETUP',       color: '#00e5b0' };
+  if (s >= 75) return { text: 'HIGH PROBABILITY',  color: '#00c890' };
+  return              { text: 'MODERATE',           color: '#f5a623' };
+}
 
 function renderScreenerGrid(data) {
   const grid = document.getElementById('screenerGrid');
   grid.innerHTML = '';
-  if (!data.length) { grid.innerHTML = '<div style="color:var(--text2);padding:40px;text-align:center">No stocks match current filter</div>'; return; }
+  if (!data.length) {
+    grid.innerHTML = '<div style="color:var(--text2);padding:40px;text-align:center">No setups score 60+ right now. Run SCREEN NOW to refresh.</div>';
+    return;
+  }
   data.forEach(stock => {
+    const s = stock._metrics;
+    if (!s) return;
+    const sl = scoreLabel(s.score);
+    const badgeText = s.score >= 75 ? 'BUY' : 'HOLD';
+    const badgeCls  = s.score >= 75 ? 'buy' : 'hold';
+    const chgColor  = s.todayChg >= 0 ? 'var(--teal)' : 'var(--red)';
+    const chgSign   = s.todayChg >= 0 ? '+' : '';
+    const entry     = parseFloat((s.cur * 1.001).toFixed(2));
+    const stop      = parseFloat((s.ema21 * 0.985).toFixed(2));
+    const target    = parseFloat((s.cur + (s.cur - stop) * 2.5).toFixed(2));
+    const rr        = ((target - entry) / Math.max(entry - stop, 0.01)).toFixed(1);
+
     const card = document.createElement('div');
-    const sigClass = stock.signal === 'BUY' ? 'buy' : stock.signal === 'SELL' ? 'sell' : 'hold';
-    const volClass = stock.volScore >= 8 ? 'vol-high' : stock.volScore >= 5 ? 'vol-mid' : 'vol-low';
-    const floatClass = stock.float === 'Micro' ? 'float-micro' : stock.float === 'Small' ? 'float-small' : 'float-mid';
-    const squeezeW = Math.min(stock.shortPct, 60) / 60 * 100;
-    const squeezeCls = stock.shortPct >= 20 ? 'danger' : '';
-    // Momentum Score
-    const rsiScore = Math.min(100, Math.max(0, stock.rsi || 50));
-    const volPct = (stock.volScore || 5) / 10 * 100;
-    const trendPct = stock.bull_prob || 50;
-    const momentum = Math.round(rsiScore * 0.4 + volPct * 0.3 + trendPct * 0.3);
-    const mClass = momentum >= 75 ? 'momentum-strong' : momentum >= 50 ? 'momentum-moderate' : momentum >= 25 ? 'momentum-weak' : 'momentum-bearish';
-    const mLabel = momentum >= 75 ? 'STRONG' : momentum >= 50 ? 'MODERATE' : momentum >= 25 ? 'WEAK' : 'BEARISH';
-    card.className = `screener-card ${sigClass}`;
+    card.className = `screener-card ${badgeCls}`;
+    card.setAttribute('data-ticker', stock.ticker);
+    card.setAttribute('data-score', s.score);
+    card.setAttribute('data-pattern', s.patternCat);
+    card.setAttribute('data-volratio', s.volRatio.toFixed(2));
     card.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:2px">
         <div class="sc-ticker">${stock.ticker}</div>
-        <span class="signal signal-${sigClass}">${stock.signal}</span>
+        <span class="signal signal-${badgeCls}">${badgeText}</span>
       </div>
       <div class="sc-name">${stock.name}</div>
-      <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap">
-        <span class="float-badge ${floatClass}">${stock.float} Float</span>
-        <span class="vol-score ${volClass}">VOL ${stock.volScore}/10</span>
+      <div style="text-align:center;margin:10px 0 6px">
+        <div style="font-size:42px;font-weight:900;color:${sl.color};line-height:1">${s.score}</div>
+        <div style="font-size:9px;color:${sl.color};font-weight:800;letter-spacing:1px">${sl.text}</div>
       </div>
-      <div class="momentum-score">
-        <div class="momentum-num ${mClass}">${momentum}</div>
-        <div class="momentum-label ${mClass}">MOMENTUM — ${mLabel}</div>
+      <div class="sc-row"><span class="sc-meta">Price</span><span class="sc-val">$${s.cur.toFixed(2)}</span></div>
+      <div class="sc-row"><span class="sc-meta">Today</span><span class="sc-val" style="color:${chgColor}">${chgSign}${s.todayChg.toFixed(2)}%</span></div>
+      <div class="sc-row"><span class="sc-meta">Volume</span><span class="sc-val" style="color:${s.volRatio>1.5?'var(--teal)':'inherit'}">${s.volRatio.toFixed(2)}x avg</span></div>
+      <div class="sc-row"><span class="sc-meta">RSI(14)</span><span class="sc-val" style="color:${s.rsi>70?'var(--red)':s.rsi>50?'var(--teal)':'inherit'}">${s.rsi.toFixed(0)}</span></div>
+      <div class="sc-row"><span class="sc-meta">Above 21 EMA</span><span class="sc-val" style="color:${s.cur>s.ema21?'var(--teal)':'var(--red)'}"> ${s.cur>s.ema21?'✓':'✗'}</span></div>
+      <div style="margin-top:8px;padding:8px;background:var(--bg3);border-radius:6px;font-size:10px">
+        <div style="color:var(--text2);font-weight:700;margin-bottom:4px">SUGGESTED TRADE</div>
+        <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">Entry</span><span style="color:var(--teal)">$${entry}</span></div>
+        <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">Stop</span><span style="color:var(--red)">$${stop}</span></div>
+        <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">Target</span><span style="color:var(--teal)">$${target}</span></div>
+        <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">R/R</span><span>${rr}R</span></div>
       </div>
-      <div class="sc-row">
-        <span class="sc-meta">Bull Prob</span>
-        <span class="sc-val green">${stock.bull_prob}%</span>
-      </div>
-      <div class="sc-row">
-        <span class="sc-meta">Bear Prob</span>
-        <span class="sc-val red">${stock.bear_prob}%</span>
-      </div>
-      <div class="sc-row">
-        <span class="sc-meta">Avg Perf</span>
-        <span class="sc-val ${parseFloat(stock.avg_perf) >= 0 ? 'green' : 'red'}">${stock.avg_perf}</span>
-      </div>
-      <div class="sc-row">
-        <span class="sc-meta">Confidence</span>
-        <span class="sc-val">${stock.confidence}/10</span>
-      </div>
-      <div style="margin-top:6px">
-        <div style="display:flex;justify-content:space-between;margin-bottom:2px">
-          <span style="font-size:9px;color:var(--text2);font-weight:700">SHORT SQUEEZE ${stock.shortPct}%</span>
-          ${stock.shortPct >= 20 ? '<span style="font-size:9px;color:var(--red);font-weight:700">⚡ SQUEEZE RISK</span>' : ''}
-        </div>
-        <div class="squeeze-bar"><div class="squeeze-fill ${squeezeCls}" style="width:${squeezeW}%"></div></div>
-      </div>
-      <div class="catalyst-text">📌 ${stock.catalyst}</div>
-      <div class="price-story" id="story-${stock.ticker}">
-        <div class="price-story-header">📖 PRICE STORY</div>
-        <div class="story-loading" style="font-size:10px;color:var(--text3)">Loading story...</div>
-      </div>
+      <div id="sc-pattern-${stock.ticker}" style="margin-top:8px;font-size:10px;color:var(--text3);min-height:36px">Loading pattern...</div>
+      <button onclick="screenerSendToPaperTrader('${stock.ticker}',${s.score},${entry},${stop},${target})" style="margin-top:10px;width:100%;padding:8px;background:var(--teal);color:#000;border:none;border-radius:6px;font-size:11px;font-weight:800;cursor:pointer">⚡ SEND TO PAPER TRADER</button>
     `;
-    card.addEventListener('click', () => {
+    card.addEventListener('click', e => {
+      if (e.target.tagName === 'BUTTON') return;
       document.getElementById('projTicker').value = stock.ticker;
       switchTab('projection', document.querySelector('.tab-btn'));
     });
     grid.appendChild(card);
-    // Async load price story
-    loadPriceStoryForCard(stock.ticker);
+    // Async: load AI pattern description
+    loadScreenerPattern(stock.ticker, s);
   });
 }
 
-async function loadPriceStoryForCard(ticker) {
-  const el = document.getElementById(`story-${ticker}`);
-  if (!el) return;
-
-  // BUG 5: show key-missing message instead of "Data unavailable"
-  if (!getFinnhubKey() && !getPolygonKey()) {
-    const base = SCREENER_UNIVERSE.find(s => s.ticker === ticker);
-    const catalyst = base?.catalyst || 'Watch for catalyst';
-    el.innerHTML = `<div class="price-story-header">📖 PRICE STORY</div><div style="font-size:10px;color:var(--text3)">Add Finnhub API key for Price Story</div><div class="story-text yellow" style="font-size:10px;margin-top:4px">⬛ CATALYST: ${catalyst}</div>`;
+async function loadScreenerPattern(ticker, metrics) {
+  const el = document.getElementById(`sc-pattern-${ticker}`);
+  if (!el || !window.ANTHROPIC_API_KEY) {
+    if (el) el.textContent = '📊 ' + metrics.patternCat.replace('EMABOUNCE','EMA BOUNCE');
     return;
   }
-
   try {
-    const cacheKey = ticker + '_30';
-    let pd = priceCache[cacheKey] || null;
-    if (!pd && getPolygonKey()) {
-      try { pd = await fetchPolygonOHLC(ticker, 30); } catch(e) { pd = null; }
-    }
-    const story = await buildPriceStory(ticker, pd?.closes || null, pd?.dates || null);
-    if (!story) throw new Error('no story');
-    el.innerHTML = `
-      <div class="price-story-header">📖 PRICE STORY</div>
-      <div class="story-text green" style="font-size:10px;margin-bottom:3px">📈 ${story.pumpReason}</div>
-      <div class="story-text red" style="font-size:10px;margin-bottom:3px">📉 ${story.dropReason}</div>
-      <div class="story-text yellow" style="font-size:10px">🎯 KEY: $${story.keyLevel} (${story.keyLevelLabel})</div>
-    `;
+    const raw = await callClaude(
+      'You are a concise technical analyst. Identify the pattern and explain why to buy NOW in 2 sentences max. No fluff.',
+      `${ticker}: Price $${metrics.cur.toFixed(2)}, RSI ${metrics.rsi.toFixed(0)}, EMA9 $${metrics.ema9.toFixed(2)}, EMA21 $${metrics.ema21.toFixed(2)}, Today ${metrics.todayChg.toFixed(2)}%, Volume ${metrics.volRatio.toFixed(2)}x avg. Pattern category: ${metrics.patternCat}. Reply with: "📈 [PATTERN NAME] — [why buy now in 1 sentence]. Target: $[number]."`,
+      120
+    );
+    el.innerHTML = `<span style="color:var(--teal)">${raw.slice(0, 200)}</span>`;
   } catch(e) {
-    // BUG 5: use catalyst as fallback instead of "Data unavailable"
-    const base = SCREENER_UNIVERSE.find(s => s.ticker === ticker);
-    const catalyst = base?.catalyst || 'Watch for catalyst';
-    el.innerHTML = `<div class="price-story-header">📖 PRICE STORY</div><div class="story-text yellow" style="font-size:10px">⬛ CATALYST: ${catalyst}</div>`;
+    el.textContent = '📊 ' + metrics.patternCat.replace('EMABOUNCE','EMA BOUNCE');
   }
+}
+
+function screenerSendToPaperTrader(ticker, score, entry, stop, target) {
+  const existing = JSON.parse(localStorage.getItem('edgeos_screener_queue') || '[]');
+  const already = existing.find(x => x.ticker === ticker);
+  if (!already) {
+    existing.push({ ticker, score, entry, stop, target, added_at: new Date().toISOString() });
+    localStorage.setItem('edgeos_screener_queue', JSON.stringify(existing));
+  }
+  showToast(`${ticker} added to Paper Trader scan queue ✓`, 'success');
 }
 
 function filterScreener(filter, el) {
   document.querySelectorAll('#screenerFilter .chip').forEach(c => c.classList.remove('active'));
   el.classList.add('active');
   let filtered = [...screenerData];
-  if (filter === 'BUY') filtered = filtered.filter(s => s.signal === 'BUY');
-  else if (filter === 'SELL') filtered = filtered.filter(s => s.signal === 'SELL');
-  else if (filter === 'STRONG') filtered = filtered.filter(s => s.confidence >= 7 && s.robustness >= 3);
-  else if (filter === 'RUNNERS') filtered = filtered.filter(s => s.volScore >= 8);
-  else if (filter === 'BIOTECH') filtered = filtered.filter(s => s.category === 'BIOTECH');
-  else if (filter === 'SQUEEZE') filtered = filtered.filter(s => s.shortPct >= 20);
-  else if (filter === 'EV') filtered = filtered.filter(s => s.category === 'EV');
-  else if (filter === 'MICROAI') filtered = filtered.filter(s => s.category === 'MICROAI');
-  else if (filter === 'MICROCAP') filtered = filtered.filter(s => s.category === 'MICROCAP');
+  if      (filter === 'ELITE')     filtered = filtered.filter(s => (s._metrics?.score||0) >= 75);
+  else if (filter === 'BREAKOUT')  filtered = filtered.filter(s => s._metrics?.patternCat === 'BREAKOUT');
+  else if (filter === 'EMABOUNCE') filtered = filtered.filter(s => s._metrics?.patternCat === 'EMABOUNCE');
+  else if (filter === 'HIGHVOL')   filtered = filtered.filter(s => (s._metrics?.volRatio||0) > 2.0);
+  else if (filter === 'SECTOR') {
+    // top 3 by score from sector ETFs
+    const sectorTickers = ['XLK','XLF','XLE','XLV','XLI','XLC'];
+    const sectorStocks = screenerData.filter(s => sectorTickers.includes(s.ticker));
+    const best = sectorStocks.sort((a,b)=>(b._metrics?.todayChg||0)-(a._metrics?.todayChg||0))[0];
+    if (best) {
+      const sameCat = screenerData.filter(s => s.category === best.category || sectorTickers.includes(s.ticker));
+      filtered = sameCat.slice(0, 6);
+    }
+  }
+  // Only show 60+
+  filtered = filtered.filter(s => (s._metrics?.score||0) >= 60);
   renderScreenerGrid(filtered);
 }
 
 async function runScreener() {
+  if (!getPolygonKey()) { showToast('Add Polygon API key first', 'error'); return; }
+
+  // 5-minute cache
+  if (_screenerCache && Date.now() - _screenerCacheTime < 5 * 60 * 1000) {
+    screenerData = _screenerCache;
+    renderScreenerGrid(screenerData.filter(s => (s._metrics?.score||0) >= 60));
+    await updateMarketPulse();
+    return;
+  }
+
   const loading = document.getElementById('screenerLoading');
   loading.classList.add('show');
+  screenerData = [];
 
   try {
-    // BUG 4: start from FALLBACK_SCREENER base (catalyst, float, category, shortPct)
-    // then overwrite all numeric metrics from real Polygon data
-    screenerData = SCREENER_UNIVERSE.map(base => ({ ...base }));
+    // Fetch market pulse (SPY/QQQ) first
+    await updateMarketPulse();
 
-    if (getPolygonKey()) {
-      // Real data path — fetch 30-day OHLC for each ticker in parallel
-      await Promise.allSettled(screenerData.map(async stock => {
-        try {
-          const pd = await fetchPolygonOHLC(stock.ticker, 30);
-          if (pd && pd.closes.length >= 5) {
-            const stats = calcStatsFromCloses(pd.closes, pd.dates);
-            // BUG 4: all numeric metrics from real data
-            stock.signal     = stats.signal;
-            stock.bull_prob  = stats.bull_prob;
-            stock.bear_prob  = stats.bear_prob;
-            stock.avg_perf   = stats.avg_perf;
-            stock.confidence = stats.confidence;
-            stock.rsi        = stats.rsi;
-            // VOL score = 10-day avg vol vs 30-day avg vol ratio
-            if (pd.volumes && pd.volumes.length >= 10) {
-              const vol30avg = pd.volumes.reduce((a,b)=>a+b,0) / pd.volumes.length;
-              const vol10avg = pd.volumes.slice(-10).reduce((a,b)=>a+b,0) / 10;
-              const ratio = vol10avg / Math.max(vol30avg, 1);
-              stock.volScore = Math.min(10, Math.max(1, Math.round(ratio * 5)));
-            } else {
-              stock.volScore = stats.volScore;
+    // Fetch each ticker sequentially with 500ms delay
+    for (const base of SCREENER_WATCHLIST) {
+      try {
+        const endDate   = new Date().toISOString().split('T')[0];
+        const startDate = new Date(Date.now() - 90*24*60*60*1000).toISOString().split('T')[0];
+        const url = `https://api.polygon.io/v2/aggs/ticker/${base.ticker}/range/1/day/${startDate}/${endDate}?adjusted=true&sort=asc&limit=120&apiKey=${getPolygonKey()}`;
+        console.log(`Screener fetching ${base.ticker}:`, url.replace(getPolygonKey(),'KEY'));
+        const resp = await fetch(url);
+        console.log(`${base.ticker} status:`, resp.status);
+        if (!resp.ok) {
+          if (resp.status === 429) { await new Promise(r=>setTimeout(r,2000)); }
+          await new Promise(r=>setTimeout(r,500)); continue;
+        }
+        const data = await resp.json();
+        console.log(`${base.ticker} bars:`, data.results?.length);
+        if (!data.results || data.results.length < 20) { await new Promise(r=>setTimeout(r,500)); continue; }
+
+        // Check earnings (skip if within 7 days)
+        let earningsOk = true;
+        if (getFinnhubKey()) {
+          try {
+            const today = new Date().toISOString().split('T')[0];
+            const future = new Date(Date.now()+7*86400000).toISOString().split('T')[0];
+            const er = await fetch(`https://finnhub.io/api/v1/calendar/earnings?from=${today}&to=${future}&token=${getFinnhubKey()}`);
+            if (er.ok) { const ej = await er.json(); if ((ej.earningsCalendar||[]).find(e=>e.symbol===base.ticker)) earningsOk = false; }
+          } catch(e) {}
+        }
+
+        const metrics = calcWinScore(data.results);
+        if (!metrics) { await new Promise(r=>setTimeout(r,500)); continue; }
+        if (!earningsOk) { metrics.score = Math.max(0, metrics.score - 50); metrics.earningsWarning = true; }
+
+        // Fetch news sentiment
+        if (getFinnhubKey()) {
+          try {
+            const today = new Date().toISOString().split('T')[0];
+            const ago3  = new Date(Date.now()-3*86400000).toISOString().split('T')[0];
+            const nr = await fetch(`https://finnhub.io/api/v1/company-news?symbol=${base.ticker}&from=${ago3}&to=${today}&token=${getFinnhubKey()}`);
+            if (nr.ok) {
+              const nj = await nr.json();
+              if (nj && nj.length > 0) metrics.score = Math.min(100, metrics.score + 10);
             }
-          }
-        } catch(e) { /* keep FALLBACK_SCREENER values for this stock */ }
-      }));
-    } else {
-      // No Polygon key — use fallback values as-is (no Claude call for numbers)
-      screenerData = [...FALLBACK_SCREENER];
+          } catch(e) {}
+        }
+
+        if (metrics.score >= 60) {
+          screenerData.push({ ...base, _metrics: metrics });
+        }
+      } catch(e) { /* skip silently */ }
+      await new Promise(r=>setTimeout(r,500));
     }
 
+    // Sort by score
+    screenerData.sort((a,b) => (b._metrics?.score||0) - (a._metrics?.score||0));
+    _screenerCache = screenerData;
+    _screenerCacheTime = Date.now();
+
     renderScreenerGrid(screenerData);
-    updateSmartMoneyStrip();
   } catch(e) {
-    screenerData = [...FALLBACK_SCREENER];
-    renderScreenerGrid(screenerData);
-    updateSmartMoneyStrip();
+    showToast('Screener error: ' + e.message, 'error');
   } finally {
     loading.classList.remove('show');
   }
+}
+
+async function updateMarketPulse() {
+  if (!getPolygonKey()) return;
+  try {
+    const endDate   = new Date().toISOString().split('T')[0];
+    const startDate = new Date(Date.now() - 5*86400000).toISOString().split('T')[0];
+
+    let spyChg = 0, qqqChg = 0, spyPrice = 0, qqqPrice = 0;
+
+    const fetchETF = async (ticker) => {
+      try {
+        const r = await fetch(`https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${startDate}/${endDate}?adjusted=true&sort=asc&limit=5&apiKey=${getPolygonKey()}`);
+        if (!r.ok) return null;
+        const d = await r.json();
+        if (!d.results || d.results.length < 2) return null;
+        const bars = d.results;
+        const cur  = bars[bars.length-1].c;
+        const prev = bars[bars.length-2].c;
+        return { price: cur, chg: ((cur - prev) / prev) * 100 };
+      } catch(e) { return null; }
+    };
+
+    const [spy, qqq] = await Promise.all([fetchETF('SPY'), fetchETF('QQQ')]);
+    if (spy) { spyChg = spy.chg; spyPrice = spy.price; }
+    if (qqq) { qqqChg = qqq.chg; qqqPrice = qqq.price; }
+
+    const fmtChg = c => (c >= 0 ? '+' : '') + c.toFixed(2) + '%';
+    const chgColor = c => c >= 0 ? 'var(--teal)' : 'var(--red)';
+
+    const spyEl = document.getElementById('smSPY');
+    if (spyEl) spyEl.innerHTML = `<span style="font-size:14px;font-weight:800">$${spyPrice.toFixed(2)}</span> <span style="color:${chgColor(spyChg)}">${fmtChg(spyChg)}</span>`;
+
+    const qqqEl = document.getElementById('smQQQ');
+    if (qqqEl) qqqEl.innerHTML = `<span style="font-size:14px;font-weight:800">$${qqqPrice.toFixed(2)}</span> <span style="color:${chgColor(qqqChg)}">${fmtChg(qqqChg)}</span>`;
+
+    const pulseEl = document.getElementById('smPulse');
+    const banner  = document.getElementById('screenerMarketBanner');
+    let pulseText, pulseColor, bannerMsg = '';
+    if (spyChg > 0.5)       { pulseText = '🟢 BULLISH'; pulseColor = 'var(--teal)'; }
+    else if (spyChg < -0.5) { pulseText = '🔴 BEARISH'; pulseColor = 'var(--red)'; bannerMsg = '⚠ MARKET IS DOWN TODAY — High risk for new buys. Paper trader will be extra selective.'; }
+    else                    { pulseText = '🟡 NEUTRAL'; pulseColor = 'var(--yellow)'; }
+    if (pulseEl) pulseEl.innerHTML = `<span style="color:${pulseColor};font-weight:800">${pulseText}</span>`;
+    if (banner)  { banner.textContent = bannerMsg; banner.style.display = bannerMsg ? 'block' : 'none'; }
+
+    // Best sector
+    const sectorETFs = ['XLK','XLF','XLE','XLV','XLI','XLC'];
+    let bestSector = null, bestChg = -Infinity;
+    await Promise.allSettled(sectorETFs.map(async etf => {
+      const r = await fetchETF(etf);
+      if (r && r.chg > bestChg) { bestChg = r.chg; bestSector = etf; }
+    }));
+    const secEl = document.getElementById('smSector');
+    if (secEl && bestSector) secEl.innerHTML = `<span style="color:var(--teal);font-weight:800">${bestSector}</span> <span style="color:var(--teal)">${(bestChg>=0?'+':'')+bestChg.toFixed(2)}%</span>`;
+  } catch(e) {}
 }
 
 async function runCustomScreener() {
@@ -1989,7 +2137,7 @@ async function runCustomScreener() {
   document.getElementById('customOutput').style.display = 'none';
   document.getElementById('customLoading').classList.add('show');
 
-  const CUSTOM_SYSTEM = `You are a small-cap and microcap stock specialist. Find volatile, niche, under-the-radar stocks with explosive upside potential. Focus on: low float (under 50M shares preferred), high relative volume (3x or more), recent catalyst (FDA, earnings, partnership, upgrade, short squeeze setup), short interest above 15% of float as bonus. Avoid large caps entirely. The goal is to find stocks that can move 20-100% in days, not 5% in a year. For each stock provide: ticker, catalyst, float size, why it could run, biggest risk, and projected move range if catalyst hits.`;
+  const CUSTOM_SYSTEM = `You are a professional swing trader focused on high-probability setups with liquid stocks. Only recommend stocks with average daily volume above 5 million shares. Focus on clear technical patterns with volume confirmation: breakouts, EMA bounces, bull flags. No micro-caps, no penny stocks, no binary events. For each setup provide: ticker, pattern name, why the setup is high probability NOW, suggested entry/stop/target, and estimated win probability %.`;
 
   try {
     const result = await callClaude(CUSTOM_SYSTEM, query, 2000);
@@ -2328,30 +2476,8 @@ function copyTradeSetup() {
 // ============================================================
 // SMART MONEY STRIP
 // ============================================================
-async function updateSmartMoneyStrip() {
-  if (!screenerData || !screenerData.length) return;
-  const unusualVol = screenerData.filter(s => s.volScore >= 8).slice(0, 4);
-  const smVol = document.getElementById('smVolume');
-  if (smVol) smVol.innerHTML = unusualVol.length
-    ? unusualVol.map(s => `<div style="display:flex;justify-content:space-between;padding:2px 0"><span class="mono" style="color:var(--teal);font-size:12px;font-weight:700">${s.ticker}</span><span style="color:var(--yellow);font-size:11px">VOL ${s.volScore}/10</span></div>`).join('')
-    : '<span style="color:var(--text3)">No unusual volume</span>';
-
-  const squeezers = screenerData.filter(s => s.shortPct >= 20 && s.signal === 'BUY').slice(0, 4);
-  const smSq = document.getElementById('smSqueeze');
-  if (smSq) smSq.innerHTML = squeezers.length
-    ? squeezers.map(s => `<div style="display:flex;justify-content:space-between;padding:2px 0"><span class="mono" style="color:var(--teal);font-size:12px;font-weight:700">${s.ticker}</span><span style="color:var(--red);font-size:11px">${s.shortPct}% SI</span></div>`).join('')
-    : '<span style="color:var(--text3)">No squeeze setups</span>';
-
-  const sorted = [...screenerData].sort((a,b) => b.volScore - a.volScore).slice(0, 5);
-  const smAct = document.getElementById('smActive');
-  if (smAct) smAct.innerHTML = sorted.map(s => `<span class="mono" style="color:var(--teal);font-size:11px;font-weight:700;margin-right:6px">${s.ticker}</span>`).join('');
-
-  const buyCount = screenerData.filter(s=>s.signal==='BUY').length;
-  const sellCount = screenerData.filter(s=>s.signal==='SELL').length;
-  const total = screenerData.length;
-  const bullPct = total > 0 ? Math.round(buyCount/total*100) : 0;
-  const smPulse = document.getElementById('smPulse');
-  if (smPulse) smPulse.innerHTML = `<div style="font-size:20px;font-weight:800;color:${bullPct>50?'var(--teal)':bullPct<40?'var(--red)':'var(--yellow)'}">${bullPct}% BULL</div><div style="font-size:10px;color:var(--text3)">${buyCount} BUY / ${sellCount} SELL / ${total-buyCount-sellCount} HOLD</div>`;
+function updateSmartMoneyStrip() {
+  // Replaced by updateMarketPulse() which populates the new market pulse strip
 }
 
 // ============================================================
@@ -3234,23 +3360,32 @@ async function pt2RunScan() {
   const marketOpen = pt2IsMarketOpen();
   pt2AddLog(marketOpen ? '🟢 Market is OPEN — executing buys immediately' : '🔴 Market CLOSED — finding setups for next open', marketOpen ? 'buy' : 'warn');
 
-  // FIX 4: Pull tickers from screener DOM first, then default watchlist
+  // Build candidate list: screener queue → screener DOM cards → default watchlist
   let candidates = [];
+  // 1. Check screener queue (stocks user approved via "Send to Paper Trader")
   try {
-    const screenerRows = document.querySelectorAll('#screenerResults tr[data-ticker], #screenerTable tr[data-ticker], .screener-row[data-ticker]');
-    screenerRows.forEach(r => { const t = r.getAttribute('data-ticker'); if (t) candidates.push(t.toUpperCase()); });
-    if (candidates.length === 0) {
-      const screenerText = document.getElementById('screenerResults')?.innerText || '';
-      const matches = screenerText.match(/\b[A-Z]{1,5}\b/g) || [];
-      const filtered = [...new Set(matches)].filter(s => s.length >= 2 && s.length <= 5);
-      candidates = filtered.slice(0, 20);
+    const queue = JSON.parse(localStorage.getItem('edgeos_screener_queue') || '[]');
+    if (queue.length > 0) {
+      queue.forEach(q => { if (q.ticker) candidates.push(q.ticker.toUpperCase()); });
+      pt2AddLog(`📋 Using ${candidates.length} tickers from screener queue`, 'info');
+      // Clear queue after consuming
+      localStorage.removeItem('edgeos_screener_queue');
     }
   } catch(e) {}
+  // 2. Screener DOM cards
   if (candidates.length === 0) {
-    candidates = ['NVDA','AMD','AAPL','TSLA','META','MSFT','GOOGL','AMZN','PLTR','ARM','SMCI','TSM','AVGO','SPY','QQQ','NFLX','CRM','SNOW','UBER','COIN'];
-    pt2AddLog('ℹ No screener results found — using default watchlist', 'info');
-  } else {
-    pt2AddLog(`📋 Using ${candidates.length} tickers from screener results`, 'info');
+    try {
+      document.querySelectorAll('#screenerGrid [data-ticker]').forEach(el => {
+        const t = el.getAttribute('data-ticker');
+        if (t && !candidates.includes(t.toUpperCase())) candidates.push(t.toUpperCase());
+      });
+      if (candidates.length > 0) pt2AddLog(`📋 Using ${candidates.length} tickers from screener results`, 'info');
+    } catch(e) {}
+  }
+  // 3. Default high-quality watchlist
+  if (candidates.length === 0) {
+    candidates = ['NVDA','AMD','AAPL','MSFT','META','GOOGL','AMZN','AVGO','PLTR','ARM','TSLA','SPY','QQQ'];
+    pt2AddLog('ℹ No screener results — using high-quality default watchlist', 'info');
   }
   pt2AddLog(`🔍 Starting AI scan of ${candidates.length} candidates...`, 'scan');
 
@@ -3278,42 +3413,48 @@ async function pt2RunScan() {
 
         pt2AddLog(`🔍 Scanning ${ticker}...`, 'scan');
 
-        // FIX 1: Correct OHLC URL with limit=120 and proper date range
-        const today = new Date();
-        const toDate = fmtDate(today);
-        const fromDate = fmtDate(new Date(Date.now() - 90*86400000));
-        const ohlcUrl = `https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${fromDate}/${toDate}?adjusted=true&sort=asc&limit=120&apiKey=${getPolygonKey()}`;
+        // Exact working Polygon URL format
+        const endDate = new Date().toISOString().split('T')[0];
+        const startDate = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+        const polygonKey = getPolygonKey();
+        const ohlcUrl = `https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${startDate}/${endDate}?adjusted=true&sort=asc&limit=120&apiKey=${polygonKey}`;
+        console.log(`Fetching ${ticker}:`, ohlcUrl.replace(polygonKey, 'KEY_HIDDEN'));
+
         let ohlcResp;
         try { ohlcResp = await fetch(ohlcUrl); } catch(fetchErr) { pt2AddLog(`⚠ ${ticker} — OHLC network error: ${fetchErr.message}`, 'warn'); skipped++; await new Promise(r=>setTimeout(r,800)); continue; }
 
-        // FIX 7: Log HTTP status and handle 429/403 specially
+        console.log(`Response status:`, ohlcResp.status);
+
         if (!ohlcResp.ok) {
           if (ohlcResp.status === 429) {
-            pt2AddLog(`⏳ ${ticker} — Rate limit (429) hit — waiting 2s...`, 'warn');
+            pt2AddLog(`⏳ ${ticker} — Rate limit (429) — waiting 2s...`, 'warn');
             await new Promise(r=>setTimeout(r,2000));
             skipped++; continue;
           }
           if (ohlcResp.status === 403) {
-            pt2AddLog(`🔑 ${ticker} — OHLC fetch 403 Forbidden — check Polygon API key`, 'error');
+            pt2AddLog(`🔑 OHLC 403 Forbidden — check your Polygon API key`, 'error');
             skipped++; break;
           }
           let errBody = '';
-          try { const ej = await ohlcResp.json(); errBody = ej.error || ej.message || JSON.stringify(ej).slice(0,80); } catch(e) {}
-          pt2AddLog(`⚠ ${ticker} — OHLC fetch failed (HTTP ${ohlcResp.status}) ${errBody}`, 'warn');
-          skipped++; await new Promise(r=>setTimeout(r,800)); continue;
-        }
-        const ohlcJson = await ohlcResp.json();
-        if (!ohlcJson.results || ohlcJson.results.length < 20) {
-          pt2AddLog(`⏭ ${ticker} — SKIP: insufficient price data (${ohlcJson.results?.length||0} bars, status: ${ohlcJson.status||'?'})`, 'skip');
+          try { const ej = await ohlcResp.json(); errBody = ej.error || ej.message || JSON.stringify(ej).slice(0,120); } catch(e) {}
+          pt2AddLog(`⚠ ${ticker} — OHLC HTTP ${ohlcResp.status}: ${errBody}`, 'warn');
           skipped++; await new Promise(r=>setTimeout(r,800)); continue;
         }
 
-      const bars = ohlcJson.results;
-      const closes = bars.map(b => b.c);
-      const vols = bars.map(b => b.v);
-      // FIX 2: Derive current price from OHLC last close
-      const current_price_ohlc = closes[closes.length-1];
-      const currentPrice = current_price_ohlc;
+        const ohlcJson = await ohlcResp.json();
+        console.log(`Results count:`, ohlcJson.results?.length, 'status:', ohlcJson.status);
+
+        if (!ohlcJson.results || ohlcJson.results.length < 20) {
+          pt2AddLog(`⏭ ${ticker} — SKIP: only ${ohlcJson.results?.length||0} bars (need 20+), Polygon status: ${ohlcJson.status||'?'}`, 'skip');
+          skipped++; await new Promise(r=>setTimeout(r,800)); continue;
+        }
+
+        const bars = ohlcJson.results;
+        const closes = bars.map(b => b.c);
+        const vols = bars.map(b => b.v);
+        // Use last bar's close — works even if today's bar hasn't appeared yet
+        const current_price_ohlc = closes[closes.length - 1];
+        const currentPrice = current_price_ohlc;
       const ema9 = pt2EMA(closes.slice(-9), 9);
       const ema21 = pt2EMA(closes.slice(-21), 21);
       const rsi14 = pt2RSI(closes);
