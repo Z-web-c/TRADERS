@@ -967,6 +967,12 @@ function parseAIJson(text) {
   }
 }
 
+// Yahoo Finance helpers — must be defined before PriceEngine
+function getYahooKey() {
+  return window.YAHOO_FINANCE_KEY || sessionStorage.getItem('yahooFinanceKey') || '76d887eff9msh2656f4a3a0743c9p1396d7jsnb045a21c8728';
+}
+const YAHOO_HOST = 'yahoo-finance166.p.rapidapi.com';
+
 // ══════════════════════════════════════════════════════════════
 // PRICE ENGINE — single source of truth for all stock prices
 // Priority: Yahoo Finance (real-time) → Polygon snapshot (delayed)
@@ -1515,11 +1521,6 @@ function saveApiKey() {
   if (key) dismissModal();
 }
 
-function getYahooKey() {
-  return window.YAHOO_FINANCE_KEY || sessionStorage.getItem('yahooFinanceKey') || '76d887eff9msh2656f4a3a0743c9p1396d7jsnb045a21c8728';
-}
-const YAHOO_HOST = 'yahoo-finance166.p.rapidapi.com';
-
 // ============================================================
 // CLOCK & MARKET STATUS
 // ============================================================
@@ -1639,12 +1640,9 @@ async function runProjection() {
       if (livePrice) {
         livePriceTime = new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
         const lastOHLC = priceData.closes[priceData.closes.length - 1];
-        const diff = Math.abs((livePrice - lastOHLC) / lastOHLC);
-        if (diff > 0.005) {
-          // Patch last close with live price so chart endpoint is accurate
-          priceData.closes[priceData.closes.length - 1] = livePrice;
-          console.log(`[LivePrice] Patched last close $${lastOHLC} → $${livePrice} (${(diff*100).toFixed(1)}% diff, source: ${livePriceSource})`);
-        }
+        // Always override last OHLC bar with live price — Yahoo Finance wins unconditionally
+        priceData.closes[priceData.closes.length - 1] = livePrice;
+        console.log(`[LivePrice] Overrode last close $${lastOHLC} → $${livePrice} (${(((livePrice-lastOHLC)/lastOHLC)*100).toFixed(1)}% diff, source: ${livePriceSource})`);
         priceData._livePrice = livePrice;
         priceData._livePriceSource = livePriceSource;
         priceData._livePriceTime = livePriceTime;
