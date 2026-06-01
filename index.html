@@ -6,6 +6,7 @@
 <title>EDGE//OS — AI Trading Intelligence</title>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -288,7 +289,17 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
     <input type="password" id="polygonKeyInput" class="input" placeholder="your polygon.io key..." style="margin-bottom:12px">
     <label class="label">FINNHUB API KEY <span style="color:var(--text3)">(for news / price stories)</span></label>
     <input type="password" id="finnhubKeyInput" class="input" placeholder="your finnhub key..." style="margin-bottom:16px">
-    <p style="font-size:11px;color:var(--text3);margin-bottom:16px;margin-top:-8px">Free tiers work fine. Get keys at polygon.io and finnhub.io</p>
+    <label class="label" style="margin-top:12px">ALPACA KEY <span style="color:var(--text3)">(paper trading)</span></label>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <input type="password" id="alpacaKeyInput" class="input" placeholder="your alpaca paper key...">
+      <span id="alpacaKeyDot" style="width:8px;height:8px;border-radius:50%;background:var(--text3);flex-shrink:0"></span>
+    </div>
+    <label class="label">ALPACA SECRET <span style="color:var(--text3)">(paper trading)</span></label>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
+      <input type="password" id="alpacaSecretInput" class="input" placeholder="your alpaca secret...">
+      <span id="alpacaSecretDot" style="width:8px;height:8px;border-radius:50%;background:var(--text3);flex-shrink:0"></span>
+    </div>
+    <p style="font-size:11px;color:var(--text3);margin-bottom:16px;margin-top:-8px">Free tiers work fine. Get keys at polygon.io, finnhub.io, and alpaca.markets</p>
     <div style="display:flex;gap:10px">
       <button class="btn btn-primary" onclick="saveApiKey()" style="flex:1">ACTIVATE EDGE//OS</button>
       <button class="btn btn-ghost" onclick="dismissModal()">SKIP</button>
@@ -319,6 +330,8 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
     <button class="tab-btn" onclick="switchTab('alerts',this)">💻 ALERT BUILDER</button>
     <button class="tab-btn" onclick="switchTab('risk',this)">🛡 RISK MANAGER</button>
     <button class="tab-btn" onclick="switchTab('coach',this)">🧠 TRADE COACH</button>
+    <button class="tab-btn" onclick="switchTab('paper',this)">📋 PAPER TRADING</button>
+    <button class="tab-btn" onclick="switchTab('autotrader',this)">🤖 AUTO TRADER</button>
   </div>
 </div>
 
@@ -615,6 +628,17 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
     <div id="quant2Loading" class="loading" style="margin-top:12px"><div class="spinner"></div>PLAYING DEVIL'S ADVOCATE...</div>
     <div id="quant2Output" class="output-box" style="display:none;margin-top:16px"></div>
   </div>
+
+  <!-- AI Accuracy Report Card -->
+  <div class="panel" style="margin-top:20px" id="aiAccuracySection">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+      <div class="panel-title" style="margin-bottom:0">🎯 AI ACCURACY REPORT CARD</div>
+      <button class="btn btn-ghost" onclick="generateAiAccuracyReport()" style="font-size:11px">Refresh</button>
+    </div>
+    <div id="aiAccuracyContent">
+      <div style="color:var(--text3);font-size:12px">Close some paper trades to generate accuracy data</div>
+    </div>
+  </div>
 </div>
 
 <!-- ============ TAB 4: PRE-MARKET PREP ============ -->
@@ -812,6 +836,142 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
       <div id="coachLoading" class="loading"><div class="spinner"></div>YOUR COACH IS THINKING...</div>
       <div id="coachOutput" class="output-box" style="min-height:400px"></div>
     </div>
+  </div>
+</div>
+
+<!-- ============ TAB 9: PAPER TRADING ============ -->
+<div id="tab-paper" class="tab-panel">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px">
+  <div>
+    <div style="font-size:20px;font-weight:800;letter-spacing:1px">📋 PAPER TRADING ENGINE</div>
+    <div style="font-size:12px;color:var(--text2)" id="ptStatusLine">Connect Alpaca paper account to activate live trading</div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button class="btn btn-primary" onclick="updateAllPositions()">🔄 UPDATE ALL POSITIONS</button>
+    <button class="btn btn-ghost" onclick="exportTradeLog()">📤 EXPORT LOG</button>
+  </div>
+</div>
+
+<!-- Account Dashboard -->
+<div id="ptAccountDash" style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:20px">
+  <div class="stat-card"><div class="stat-label">PORTFOLIO VALUE</div><div class="stat-value" id="ptPortfolio">—</div></div>
+  <div class="stat-card"><div class="stat-label">CASH</div><div class="stat-value" id="ptCash">—</div></div>
+  <div class="stat-card"><div class="stat-label">TODAY P&amp;L</div><div class="stat-value" id="ptDayPnl">—</div></div>
+  <div class="stat-card"><div class="stat-label">TOTAL RETURN</div><div class="stat-value" id="ptTotalReturn">—</div></div>
+  <div class="stat-card"><div class="stat-label">BUYING POWER</div><div class="stat-value" id="ptBuyPower">—</div></div>
+  <div class="stat-card"><div class="stat-label">MARKET</div><div class="stat-value" id="ptMarketStatus">—</div></div>
+</div>
+
+<div style="display:grid;grid-template-columns:320px 1fr;gap:16px;margin-bottom:20px">
+  <!-- Order Form -->
+  <div>
+    <div class="panel" style="margin-bottom:12px">
+      <div class="panel-title">NEW ORDER</div>
+      <label class="label">TICKER</label>
+      <input type="text" id="ptTicker" class="input" placeholder="e.g. NVDA" style="margin-bottom:10px;text-transform:uppercase" oninput="onPtTickerInput(this.value)">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
+        <button id="ptBuyBtn" class="btn" style="background:rgba(0,229,176,0.15);color:var(--teal);border:1px solid var(--teal);flex:1" onclick="setPtSide('BUY')">▲ BUY</button>
+        <button id="ptShortBtn" class="btn" style="background:var(--bg3);color:var(--text2);border:1px solid var(--border2);flex:1" onclick="setPtSide('SHORT')">▼ SHORT</button>
+      </div>
+      <label class="label">ENTRY PRICE</label>
+      <input type="number" id="ptEntry" class="input" placeholder="0.00" step="0.01" style="margin-bottom:8px">
+      <label class="label">SHARES</label>
+      <input type="number" id="ptShares" class="input" placeholder="100" style="margin-bottom:8px">
+      <label class="label">STOP LOSS</label>
+      <input type="number" id="ptStop" class="input" placeholder="0.00" step="0.01" style="margin-bottom:8px">
+      <label class="label">TAKE PROFIT</label>
+      <input type="number" id="ptTarget" class="input" placeholder="0.00" step="0.01" style="margin-bottom:8px">
+      <label class="label">SETUP TYPE</label>
+      <select id="ptSetup" class="input" style="margin-bottom:14px">
+        <option>Bull Flag</option><option>Bear Flag</option><option>Breakout</option>
+        <option>Reversal</option><option>Gap Fill</option><option>Momentum</option>
+        <option>Mean Reversion</option><option>Catalyst</option>
+      </select>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-primary" style="flex:1" onclick="placePaperTrade()">⚡ PLACE TRADE</button>
+        <button class="btn btn-ghost" onclick="sendToAlpaca()" id="ptAlpacaBtn" title="Execute on Alpaca paper account">🤖 ALPACA</button>
+      </div>
+      <div id="ptOrderMsg" style="margin-top:8px;font-size:11px;display:none"></div>
+    </div>
+  </div>
+
+  <!-- Chart + Pattern Detection -->
+  <div>
+    <div id="ptPatternCard" style="display:none" class="panel" style="margin-bottom:12px">
+      <!-- filled by AI pattern detection -->
+    </div>
+    <div id="ptChartContainer" style="height:320px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;justify-content:center">
+      <div style="color:var(--text3);font-size:12px">Enter a ticker to load chart</div>
+    </div>
+    <div id="ptChartLoading" class="loading" style="display:none"><div class="spinner"></div>LOADING CHART DATA...</div>
+  </div>
+</div>
+
+<!-- Open Positions -->
+<div class="panel" style="margin-bottom:16px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+    <div class="panel-title" style="margin-bottom:0">OPEN POSITIONS</div>
+    <div style="font-size:11px;color:var(--text2)" id="ptOpenCount">0 positions</div>
+  </div>
+  <div id="ptPositionsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px">
+    <div style="color:var(--text3);font-size:12px;padding:20px">No open positions</div>
+  </div>
+</div>
+
+<!-- Trade Log -->
+<div class="panel">
+  <div class="panel-title">TRADE LOG</div>
+  <div class="table-wrap">
+    <table id="ptLogTable">
+      <thead><tr><th>#</th><th>Ticker</th><th>Side</th><th>Entry</th><th>Exit</th><th>Shares</th><th>P&amp;L</th><th>R:R</th><th>Days</th><th>Grade</th><th>Status</th></tr></thead>
+      <tbody id="ptLogBody"></tbody>
+    </table>
+  </div>
+</div>
+</div>
+
+<!-- ============ TAB 10: AUTO TRADER ============ -->
+<div id="tab-autotrader" class="tab-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px">
+    <div>
+      <div style="font-size:20px;font-weight:800;letter-spacing:1px">🤖 ALPACA AUTO TRADER</div>
+      <div style="font-size:12px;color:var(--text2)" id="atStatusLine">Connect Alpaca paper account to activate</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-primary" id="atScanBtn" onclick="runAiScan()">🤖 RUN AI SCAN</button>
+      <button class="btn btn-ghost" onclick="generatePerformanceReport()">📊 PERFORMANCE REPORT</button>
+    </div>
+  </div>
+
+  <!-- Account Dashboard -->
+  <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:20px">
+    <div class="stat-card"><div class="stat-label">PORTFOLIO</div><div class="stat-value" id="atPortfolio">—</div></div>
+    <div class="stat-card"><div class="stat-label">CASH</div><div class="stat-value" id="atCash">—</div></div>
+    <div class="stat-card"><div class="stat-label">TODAY P&amp;L</div><div class="stat-value" id="atDayPnl">—</div></div>
+    <div class="stat-card"><div class="stat-label">TOTAL RETURN</div><div class="stat-value" id="atTotalReturn">—</div></div>
+    <div class="stat-card"><div class="stat-label">POSITIONS</div><div class="stat-value" id="atPositionCount">—</div></div>
+    <div class="stat-card"><div class="stat-label">MARKET</div><div class="stat-value" id="atMarket">—</div></div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
+    <!-- Alpaca Positions -->
+    <div class="panel">
+      <div class="panel-title">ALPACA POSITIONS</div>
+      <div id="atPositionsList"><div style="color:var(--text3);font-size:12px">No positions or not connected</div></div>
+    </div>
+    <!-- AI Decision Log -->
+    <div class="panel">
+      <div class="panel-title">AI DECISION LOG</div>
+      <div id="atLogFeed" style="max-height:280px;overflow-y:auto"><div style="color:var(--text3);font-size:12px">Scan log will appear here</div></div>
+    </div>
+  </div>
+
+  <!-- Performance Report -->
+  <div class="panel">
+    <div class="panel-title">AI PERFORMANCE REPORT</div>
+    <div id="atReportLoading" class="loading" style="display:none"><div class="spinner"></div>GENERATING REPORT...</div>
+    <div id="atReportOutput" class="output-box" style="display:none;white-space:pre-wrap"></div>
+    <div id="atReportEmpty" style="color:var(--text3);font-size:12px">Close at least 5 trades, then click Performance Report to generate AI analysis.</div>
   </div>
 </div>
 
@@ -1185,6 +1345,12 @@ function saveApiKey() {
   if (key) { sessionStorage.setItem('edge_api_key', key); window.ANTHROPIC_API_KEY = key; }
   if (polyKey) { sessionStorage.setItem('edge_polygon_key', polyKey); window.POLYGON_API_KEY = polyKey; }
   if (finnKey) { sessionStorage.setItem('edge_finnhub_key', finnKey); window.FINNHUB_API_KEY = finnKey; }
+  const alpacaKey = document.getElementById('alpacaKeyInput')?.value.trim();
+  const alpacaSecret = document.getElementById('alpacaSecretInput')?.value.trim();
+  if (alpacaKey) { sessionStorage.setItem('edge_alpaca_key', alpacaKey); window.ALPACA_KEY = alpacaKey; }
+  if (alpacaSecret) { sessionStorage.setItem('edge_alpaca_secret', alpacaSecret); window.ALPACA_SECRET = alpacaSecret; }
+  // Test Alpaca connection
+  if (alpacaKey && alpacaSecret) testAlpacaConnection();
   if (key) dismissModal();
 }
 
@@ -1218,6 +1384,9 @@ function switchTab(id, el) {
   document.getElementById('tab-' + id).classList.add('active');
   el.classList.add('active');
   if (id === 'premarket' && !window._pmLoaded) { window._pmLoaded = true; refreshPremarketData(); }
+  if (id === 'paper') { renderPtPositions(); renderPtLog(); if (getAlpacaKey()) loadAlpacaAccount(); }
+  if (id === 'autotrader') { if (getAlpacaKey()) loadAlpacaAccount(); generateAiAccuracyReport(); }
+  if (id === 'quant') generateAiAccuracyReport();
 }
 
 function selectChip(el, groupId) {
@@ -2417,6 +2586,25 @@ document.addEventListener('DOMContentLoaded', () => {
   renderScreenerGrid(screenerData);
   updateSmartMoneyStrip();
 
+  // Init paper trading
+  renderPtPositions();
+  renderPtLog();
+  if (getAlpacaKey() && getAlpacaSecret()) testAlpacaConnection();
+  // Auto-refresh Alpaca every 30s during market hours
+  setInterval(async () => {
+    const now = new Date(); const h = now.getHours(); const m = now.getMinutes();
+    if (h > 9 || (h === 9 && m >= 30)) if (h < 16) if (getAlpacaKey()) {
+      try {
+        const [acct, positions] = await Promise.all([alpacaFetch('/v2/account'), alpacaFetch('/v2/positions')]);
+        alpacaAccount = acct; alpacaPositions = positions;
+        const atEl = document.getElementById('atPortfolio');
+        if (atEl) atEl.textContent = '$' + parseFloat(acct.portfolio_value).toLocaleString();
+        const atPosEl = document.getElementById('atPositionCount');
+        if (atPosEl) atPosEl.textContent = positions.length;
+      } catch(e) {}
+    }
+  }, 30000);
+
   // Initial projection chart (empty state)
   const ctx = document.getElementById('projChart');
   if (ctx) {
@@ -2449,6 +2637,803 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && document.activeElement.id === 'projTicker') runProjection();
   if (e.key === 'Enter' && document.activeElement.id === 'apiKeyInput') saveApiKey();
 });
+
+// ============================================================
+// ALPACA HELPERS
+// ============================================================
+function getAlpacaKey() { return window.ALPACA_KEY || sessionStorage.getItem('edge_alpaca_key') || ''; }
+function getAlpacaSecret() { return window.ALPACA_SECRET || sessionStorage.getItem('edge_alpaca_secret') || ''; }
+function alpacaHeaders() {
+  return { 'APCA-API-KEY-ID': getAlpacaKey(), 'APCA-API-SECRET-KEY': getAlpacaSecret(), 'Content-Type': 'application/json' };
+}
+async function alpacaFetch(path, options={}) {
+  const res = await fetch('https://paper-api.alpaca.markets' + path, { ...options, headers: { ...alpacaHeaders(), ...(options.headers||{}) } });
+  if (!res.ok) { const e = await res.text(); throw new Error(`Alpaca ${res.status}: ${e.slice(0,200)}`); }
+  return res.json();
+}
+async function testAlpacaConnection() {
+  try {
+    await alpacaFetch('/v2/account');
+    const dot = document.getElementById('alpacaKeyDot');
+    if (dot) dot.style.background = 'var(--teal)';
+  } catch(e) {
+    const dot = document.getElementById('alpacaKeyDot');
+    if (dot) dot.style.background = 'var(--red)';
+    console.error('Alpaca connection failed:', e.message);
+  }
+}
+
+// ============================================================
+// PAPER TRADING ENGINE
+// ============================================================
+let ptSide = 'BUY';
+let ptChart = null;
+let ptChartSeries = null;
+let ptTickerDebounce = null;
+let alpacaPositions = [];
+let alpacaAccount = null;
+
+// --- STORAGE HELPERS ---
+function ptGetTrades() { try { return JSON.parse(localStorage.getItem('edgeos_trades') || '[]'); } catch(e) { return []; } }
+function ptSaveTrades(t) { localStorage.setItem('edgeos_trades', JSON.stringify(t)); }
+function ptGetOpen() { try { return JSON.parse(localStorage.getItem('edgeos_open') || '[]'); } catch(e) { return []; } }
+function ptSaveOpen(t) { localStorage.setItem('edgeos_open', JSON.stringify(t)); }
+function ptGetLog() { try { return JSON.parse(localStorage.getItem('edgeos_learning_log') || '[]'); } catch(e) { return []; } }
+function ptSaveLog(l) { localStorage.setItem('edgeos_learning_log', JSON.stringify(l)); }
+
+// --- SIDE SELECT ---
+function setPtSide(side) {
+  ptSide = side;
+  const buyBtn = document.getElementById('ptBuyBtn');
+  const shortBtn = document.getElementById('ptShortBtn');
+  if (buyBtn) { buyBtn.style.background = side==='BUY'?'rgba(0,229,176,0.2)':'var(--bg3)'; buyBtn.style.borderColor = side==='BUY'?'var(--teal)':'var(--border2)'; buyBtn.style.color = side==='BUY'?'var(--teal)':'var(--text2)'; }
+  if (shortBtn) { shortBtn.style.background = side==='SHORT'?'rgba(255,61,90,0.2)':'var(--bg3)'; shortBtn.style.borderColor = side==='SHORT'?'var(--red)':'var(--border2)'; shortBtn.style.color = side==='SHORT'?'var(--red)':'var(--text2)'; }
+}
+
+// --- TICKER INPUT ---
+function onPtTickerInput(val) {
+  clearTimeout(ptTickerDebounce);
+  if (val.length >= 1) ptTickerDebounce = setTimeout(() => loadPtChart(val.toUpperCase()), 800);
+}
+
+// --- CANDLESTICK CHART ---
+async function loadPtChart(ticker) {
+  if (!ticker || ticker.length < 1) return;
+  const polyKey = getPolygonKey();
+  const container = document.getElementById('ptChartContainer');
+  const loadingEl = document.getElementById('ptChartLoading');
+  if (!polyKey) {
+    if (container) container.innerHTML = '<div style="color:var(--text3);font-size:12px;padding:20px">Add Polygon API key to load charts</div>';
+    return;
+  }
+  if (loadingEl) loadingEl.style.display = 'flex';
+  if (container) container.innerHTML = '';
+  try {
+    const to = new Date();
+    const from = new Date(to - 60 * 86400000);
+    const fmt = d => d.toISOString().split('T')[0];
+    const url = `https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${fmt(from)}/${fmt(to)}?adjusted=true&sort=asc&limit=100&apiKey=${polyKey}`;
+    const res = await fetch(url);
+    const json = await res.json();
+    if (!json.results || !json.results.length) throw new Error('No data');
+    const bars = json.results;
+    if (typeof LightweightCharts === 'undefined') {
+      renderPtChartFallback(ticker, bars, container);
+    } else {
+      renderPtLightweightChart(ticker, bars, container);
+    }
+    runPtPatternDetection(ticker, bars.slice(-20));
+    const lastClose = bars[bars.length - 1].c;
+    const entryEl = document.getElementById('ptEntry');
+    if (entryEl && !entryEl.value) entryEl.value = lastClose.toFixed(2);
+  } catch(e) {
+    console.error('[PtChart]', e.message);
+    if (container) container.innerHTML = `<div style="color:var(--text3);font-size:12px;padding:20px">Chart unavailable: ${e.message}</div>`;
+  } finally {
+    if (loadingEl) loadingEl.style.display = 'none';
+  }
+}
+
+function renderPtLightweightChart(ticker, bars, container) {
+  container.innerHTML = '';
+  container.style.position = 'relative';
+  const chart = LightweightCharts.createChart(container, {
+    width: container.clientWidth || 600,
+    height: 320,
+    layout: { background: { color: '#0b0f15' }, textColor: '#94a3b8' },
+    grid: { vertLines: { color: '#1e2d3d' }, horzLines: { color: '#1e2d3d' } },
+    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+    rightPriceScale: { borderColor: '#1e2d3d' },
+    timeScale: { borderColor: '#1e2d3d', timeVisible: true },
+  });
+  ptChart = chart;
+  const candleSeries = chart.addCandlestickSeries({
+    upColor: '#00e5b0', downColor: '#ff3d5a',
+    borderUpColor: '#00e5b0', borderDownColor: '#ff3d5a',
+    wickUpColor: '#00e5b0', wickDownColor: '#ff3d5a',
+  });
+  const candleData = bars.map(b => ({ time: Math.floor(b.t/1000), open: b.o, high: b.h, low: b.l, close: b.c }));
+  candleSeries.setData(candleData);
+  const volSeries = chart.addHistogramSeries({
+    priceFormat: { type: 'volume' },
+    priceScaleId: 'volume',
+    scaleMargins: { top: 0.8, bottom: 0 },
+  });
+  volSeries.setData(bars.map(b => ({ time: Math.floor(b.t/1000), value: b.v, color: b.c >= b.o ? 'rgba(0,229,176,0.3)' : 'rgba(255,61,90,0.3)' })));
+  const closes = bars.map(b => b.c);
+  const ema9 = computeEMAArr(closes, 9);
+  const ema21 = computeEMAArr(closes, 21);
+  const emaSeries9 = chart.addLineSeries({ color: '#4a9eff', lineWidth: 1.5, priceLineVisible: false });
+  const emaSeries21 = chart.addLineSeries({ color: '#ffc531', lineWidth: 1.5, priceLineVisible: false });
+  emaSeries9.setData(ema9.map((v,i) => v !== null ? { time: Math.floor(bars[i].t/1000), value: v } : null).filter(Boolean));
+  emaSeries21.setData(ema21.map((v,i) => v !== null ? { time: Math.floor(bars[i].t/1000), value: v } : null).filter(Boolean));
+  const recent20 = closes.slice(-20);
+  const sup = Math.min(...recent20);
+  const res2 = Math.max(...recent20);
+  candleSeries.createPriceLine({ price: sup, color: 'rgba(255,61,90,0.5)', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Support' });
+  candleSeries.createPriceLine({ price: res2, color: 'rgba(0,229,176,0.5)', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Resistance' });
+  chart.timeScale().fitContent();
+  const ro = new ResizeObserver(() => { if (container.clientWidth > 0) chart.resize(container.clientWidth, 320); });
+  ro.observe(container);
+}
+
+function renderPtChartFallback(ticker, bars, container) {
+  container.innerHTML = '<canvas id="ptFallbackCanvas"></canvas>';
+  const ctx = document.getElementById('ptFallbackCanvas').getContext('2d');
+  const labels = bars.map(b => { const d = new Date(b.t); return `${d.toLocaleString('en-US',{month:'short'})} ${d.getDate()}`; });
+  const closes = bars.map(b => b.c);
+  new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets: [{ label: ticker, data: closes, borderColor: '#00e5b0', borderWidth: 2, pointRadius: 0, tension: 0.3 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#94a3b8' } } }, scales: { x: { ticks: { color: '#4a5568', maxTicksLimit: 8 }, grid: { color: '#1e2d3d' } }, y: { ticks: { color: '#4a5568', callback: v => '$'+v.toFixed(2) }, grid: { color: '#1e2d3d' } } } }
+  });
+}
+
+function computeEMAArr(closes, period) {
+  const k = 2 / (period + 1);
+  const result = new Array(closes.length).fill(null);
+  let ema = closes[0];
+  for (let i = 0; i < closes.length; i++) {
+    if (i < period - 1) { result[i] = null; continue; }
+    if (i === period - 1) { ema = closes.slice(0, period).reduce((a,b)=>a+b,0)/period; }
+    else ema = closes[i] * k + ema * (1 - k);
+    result[i] = parseFloat(ema.toFixed(4));
+  }
+  return result;
+}
+
+// --- AI PATTERN DETECTION ---
+async function runPtPatternDetection(ticker, bars20) {
+  const card = document.getElementById('ptPatternCard');
+  if (!card) return;
+  card.style.display = 'block';
+  card.innerHTML = `<div class="panel-title">🔬 AI PATTERN DETECTION — ${ticker}</div><div style="color:var(--text3);font-size:12px">Analyzing chart patterns...</div>`;
+  try {
+    const ohlcStr = JSON.stringify(bars20.map(b => ({ date: new Date(b.t).toISOString().split('T')[0], o: b.o.toFixed(2), h: b.h.toFixed(2), l: b.l.toFixed(2), c: b.c.toFixed(2), v: b.v })));
+    const raw = await callClaude(
+      'You are an expert technical analyst and pattern recognition specialist. Analyze these candlestick bars and identify the most significant chart pattern present. Respond ONLY in valid JSON, no markdown.',
+      `Ticker: ${ticker}\nLast 20 daily candles: ${ohlcStr}\n\nRespond ONLY with this JSON:\n{"pattern_name":"","pattern_confirmed":true,"confidence":0,"entry_zone":0,"stop_loss":0,"take_profit":0,"reasoning":"","invalidation":"","predicted_outcome":"WIN","hold_period":""}`,
+      800
+    );
+    const p = JSON.parse(stripFences(raw));
+    const confColor = p.confidence >= 70 ? 'var(--teal)' : p.confidence >= 50 ? 'var(--yellow)' : 'var(--red)';
+    const confW = Math.min(100, p.confidence);
+    card.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px">
+        <div>
+          <div style="font-size:18px;font-weight:800;color:var(--teal);letter-spacing:1px">${p.pattern_name}</div>
+          <div style="font-size:11px;color:var(--text2);margin-top:2px">${p.hold_period} · ${p.predicted_outcome === 'WIN' ? '<span style="color:var(--teal)">WIN PREDICTED</span>' : '<span style="color:var(--red)">LOSS RISK</span>'}</div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:22px;font-weight:800;color:${confColor}">${p.confidence}%</div>
+          <div style="font-size:9px;color:var(--text3)">CONFIDENCE</div>
+        </div>
+      </div>
+      <div style="height:4px;background:var(--bg4);border-radius:2px;margin-bottom:10px"><div style="height:100%;width:${confW}%;background:${confColor};border-radius:2px;transition:width 0.6s"></div></div>
+      <div style="font-size:12px;color:var(--text2);margin-bottom:10px;line-height:1.5">${p.reasoning}</div>
+      <div style="font-size:11px;color:var(--red);margin-bottom:12px">⚠ Invalidation: ${p.invalidation}</div>
+      <button class="btn btn-primary" style="font-size:11px;padding:7px 14px" onclick="usePtAiLevels(${p.entry_zone},${p.stop_loss},${p.take_profit})">✓ USE AI LEVELS</button>
+    `;
+    window._ptPattern = p;
+  } catch(e) {
+    card.innerHTML = `<div class="panel-title">AI PATTERN DETECTION</div><div style="color:var(--text3);font-size:12px">Pattern detection unavailable: ${e.message}</div>`;
+    window._ptPattern = null;
+  }
+}
+
+function usePtAiLevels(entry, stop, target) {
+  document.getElementById('ptEntry').value = entry.toFixed(2);
+  document.getElementById('ptStop').value = stop.toFixed(2);
+  document.getElementById('ptTarget').value = target.toFixed(2);
+}
+
+// --- PLACE PAPER TRADE (local) ---
+async function placePaperTrade() {
+  const ticker = document.getElementById('ptTicker').value.trim().toUpperCase();
+  const entry = parseFloat(document.getElementById('ptEntry').value);
+  const shares = parseInt(document.getElementById('ptShares').value) || 100;
+  const stop = parseFloat(document.getElementById('ptStop').value);
+  const target = parseFloat(document.getElementById('ptTarget').value);
+  const setup = document.getElementById('ptSetup').value;
+  const msgEl = document.getElementById('ptOrderMsg');
+  if (!ticker || isNaN(entry) || isNaN(stop) || isNaN(target)) {
+    if (msgEl) { msgEl.style.display='block'; msgEl.style.color='var(--red)'; msgEl.textContent='Fill in all fields'; }
+    return;
+  }
+  const id = 'pt_' + Date.now();
+  const trade = { id, ticker, side: ptSide, entry, shares, stop, target, setup, openedAt: Date.now(), status: 'OPEN', aiThesis: null, aiUpdates: [] };
+  if (msgEl) { msgEl.style.display='block'; msgEl.style.color='var(--yellow)'; msgEl.textContent='Running AI validation...'; }
+  trade.aiThesis = await runPtAiValidation(trade);
+  const open = ptGetOpen();
+  open.push(trade);
+  ptSaveOpen(open);
+  renderPtPositions();
+  renderPtLog();
+  if (msgEl) { msgEl.style.display='block'; msgEl.style.color='var(--teal)'; msgEl.textContent=`Trade placed: ${ticker} ${ptSide} ${shares}sh @ $${entry}`; }
+  setTimeout(() => { if (msgEl) msgEl.style.display='none'; }, 3000);
+}
+
+// --- AI VALIDATION ON ENTRY ---
+async function runPtAiValidation(trade) {
+  try {
+    const polyKey = getPolygonKey();
+    let ohlcStr = 'No price data available';
+    if (polyKey) {
+      const to = new Date(); const from = new Date(to - 60 * 86400000);
+      const fmt = d => d.toISOString().split('T')[0];
+      try {
+        const res = await fetch(`https://api.polygon.io/v2/aggs/ticker/${trade.ticker}/range/1/day/${fmt(from)}/${fmt(to)}?adjusted=true&sort=asc&limit=100&apiKey=${polyKey}`);
+        const json = await res.json();
+        if (json.results) ohlcStr = JSON.stringify(json.results.slice(-30).map(b => ({ d: new Date(b.t).toISOString().split('T')[0], o: b.o.toFixed(2), h: b.h.toFixed(2), l: b.l.toFixed(2), c: b.c.toFixed(2), v: b.v })));
+      } catch(e2) {}
+    }
+    const raw = await callClaude(
+      'You are an expert swing trader analyzing a trade being entered right now. Respond ONLY in valid JSON.',
+      `Trade: ${trade.ticker} ${trade.side} @ $${trade.entry}, Stop: $${trade.stop}, Target: $${trade.target}, Setup: ${trade.setup}\nOHLC data: ${ohlcStr}\n\nRespond ONLY with: {"pattern_confirmed":true,"pattern_name":"","confidence":0,"prediction":"WIN","reasoning":"","invalidation":"","predicted_outcome_date":"","risk_assessment":"MEDIUM","quality_score":5}`,
+      600
+    );
+    const result = JSON.parse(stripFences(raw));
+    result.timestamp = new Date().toISOString();
+    return result;
+  } catch(e) {
+    console.error('[PtAI]', e.message);
+    return { prediction: '—', confidence: 0, pattern_name: window._ptPattern?.pattern_name || '—', reasoning: 'AI unavailable', risk_assessment: '—', quality_score: 0, timestamp: new Date().toISOString() };
+  }
+}
+
+// --- DAILY CHECK-IN ---
+async function runPtCheckIn(trade) {
+  try {
+    const polyKey = getPolygonKey();
+    let ohlcStr = '[]';
+    let currentPrice = trade.entry;
+    if (polyKey) {
+      const entryDate = new Date(trade.openedAt); const to = new Date();
+      const fmt = d => d.toISOString().split('T')[0];
+      const res = await fetch(`https://api.polygon.io/v2/aggs/ticker/${trade.ticker}/range/1/day/${fmt(entryDate)}/${fmt(to)}?adjusted=true&sort=asc&limit=30&apiKey=${polyKey}`);
+      const json = await res.json();
+      if (json.results && json.results.length) {
+        ohlcStr = JSON.stringify(json.results.map(b => ({ d: new Date(b.t).toISOString().split('T')[0], o: b.o.toFixed(2), h: b.h.toFixed(2), l: b.l.toFixed(2), c: b.c.toFixed(2) })));
+        currentPrice = json.results[json.results.length - 1].c;
+      }
+    }
+    const daysHeld = Math.floor((Date.now() - trade.openedAt) / 86400000);
+    const pnl = ((currentPrice - trade.entry) * trade.shares * (trade.side === 'SHORT' ? -1 : 1)).toFixed(2);
+    const raw = await callClaude(
+      'You made a trade prediction. Now review the new price data. Respond ONLY in valid JSON.',
+      `Original prediction: ${JSON.stringify(trade.aiThesis || {})}\nNew price bars since entry: ${ohlcStr}\nCurrent price: $${currentPrice}, Days held: ${daysHeld}, P&L: $${pnl}\n\nRespond ONLY with: {"status":"ON_TRACK","current_assessment":"","action":"HOLD","updated_confidence":0,"new_stop_suggestion":0,"days_to_target_estimate":0}`,
+      500
+    );
+    const update = JSON.parse(stripFences(raw));
+    update.timestamp = new Date().toISOString();
+    update.currentPrice = currentPrice;
+    return update;
+  } catch(e) {
+    return { status: 'ON_TRACK', current_assessment: 'Update unavailable', action: 'HOLD', updated_confidence: 0, timestamp: new Date().toISOString() };
+  }
+}
+
+// --- UPDATE ALL POSITIONS ---
+async function updateAllPositions() {
+  const open = ptGetOpen();
+  if (!open.length) { showToast('No open positions to update'); return; }
+  showToast('Updating all positions...', 'info');
+  for (let i = 0; i < open.length; i++) {
+    const update = await runPtCheckIn(open[i]);
+    open[i].aiUpdates = [...(open[i].aiUpdates || []).slice(-4), update];
+    open[i].latestUpdate = update;
+  }
+  ptSaveOpen(open);
+  renderPtPositions();
+  showToast('All positions updated');
+}
+
+// --- CLOSE POSITION ---
+async function closePtPosition(id) {
+  const exitPrice = parseFloat(prompt('Exit price?'));
+  if (isNaN(exitPrice)) return;
+  const open = ptGetOpen();
+  const idx = open.findIndex(t => t.id === id);
+  if (idx === -1) return;
+  const trade = { ...open[idx], exitPrice, closedAt: Date.now(), status: 'CLOSED' };
+  const pnl = (exitPrice - trade.entry) * trade.shares * (trade.side === 'SHORT' ? -1 : 1);
+  const rr = trade.stop ? Math.abs(pnl) / Math.abs((trade.entry - trade.stop) * trade.shares) : 0;
+  trade.pnl = parseFloat(pnl.toFixed(2));
+  trade.rr = parseFloat(rr.toFixed(2));
+  trade.daysHeld = Math.floor((trade.closedAt - trade.openedAt) / 86400000);
+  trade.aiScore = await runPtPostScore(trade);
+  open.splice(idx, 1);
+  ptSaveOpen(open);
+  const history = ptGetTrades();
+  history.push(trade);
+  ptSaveTrades(history);
+  const log = ptGetLog();
+  log.push({ tradeId: id, ticker: trade.ticker, pattern: trade.aiThesis?.pattern_name || '—', predicted: trade.aiThesis?.prediction || '—', actual: pnl >= 0 ? 'WIN' : 'LOSS', confidence: trade.aiThesis?.confidence || 0, grade: trade.aiScore?.grade || '—', pnl: trade.pnl, timestamp: new Date().toISOString() });
+  ptSaveLog(log);
+  renderPtPositions();
+  renderPtLog();
+  showToast(`${trade.ticker} closed @ $${exitPrice} — P&L: $${pnl.toFixed(2)}`);
+}
+
+async function runPtPostScore(trade) {
+  try {
+    const raw = await callClaude(
+      'You are scoring your own trade prediction. Be honest. Respond ONLY in valid JSON.',
+      `You predicted: ${JSON.stringify(trade.aiThesis || {})}\nResult: Entry $${trade.entry}, Exit $${trade.exitPrice}, P&L $${trade.pnl}, R:R ${trade.rr}, Days ${trade.daysHeld}\n\nRespond ONLY with: {"prediction_accuracy":"CORRECT","what_it_got_right":"","what_it_missed":"","pattern_lesson":"","confidence_calibration":"","grade":"B"}`,
+      500
+    );
+    return JSON.parse(stripFences(raw));
+  } catch(e) { return { grade: '—', prediction_accuracy: '—', what_it_got_right: '', what_it_missed: '', pattern_lesson: '' }; }
+}
+
+// --- RENDER POSITIONS ---
+function renderPtPositions() {
+  const open = ptGetOpen();
+  const grid = document.getElementById('ptPositionsGrid');
+  const countEl = document.getElementById('ptOpenCount');
+  if (countEl) countEl.textContent = `${open.length} position${open.length!==1?'s':''}`;
+  if (!grid) return;
+  if (!open.length) { grid.innerHTML = '<div style="color:var(--text3);font-size:12px;padding:20px">No open positions</div>'; return; }
+  grid.innerHTML = open.map(t => {
+    const thesis = t.aiThesis || {};
+    const update = t.latestUpdate || {};
+    const statusColor = { ON_TRACK: 'var(--teal)', WARNING: 'var(--yellow)', FAILED: 'var(--red)', TARGET_HIT: 'var(--teal)' }[update.status] || 'var(--text3)';
+    const statusLabel = { ON_TRACK: '● ON TRACK', WARNING: '● WARNING', FAILED: '● EXIT SIGNAL', TARGET_HIT: '● TARGET HIT' }[update.status] || '● PENDING';
+    const predColor = thesis.prediction === 'WIN' ? 'var(--teal)' : thesis.prediction === 'LOSS' ? 'var(--red)' : 'var(--text3)';
+    const confColor = (thesis.confidence||0) >= 70 ? 'var(--teal)' : (thesis.confidence||0) >= 50 ? 'var(--yellow)' : 'var(--red)';
+    const entryDiff = update.currentPrice ? ((update.currentPrice - t.entry) / t.entry * 100 * (t.side==='SHORT'?-1:1)).toFixed(1) : '—';
+    const estPnl = update.currentPrice ? ((update.currentPrice - t.entry) * t.shares * (t.side==='SHORT'?-1:1)).toFixed(0) : '—';
+    return `
+      <div class="panel" style="border-left:3px solid ${t.side==='BUY'?'var(--teal)':'var(--red)'}">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px">
+          <div>
+            <div class="mono" style="font-size:18px;font-weight:700;color:${t.side==='BUY'?'var(--teal)':'var(--red)'}">${t.ticker}</div>
+            <div style="font-size:10px;color:var(--text2)">${t.side} · ${t.shares} shs · ${t.setup}</div>
+          </div>
+          <div style="text-align:right">
+            <div style="font-size:11px;font-weight:700;color:${statusColor}">${statusLabel}</div>
+            <div class="mono" style="font-size:13px;color:${parseFloat(entryDiff)>=0?'var(--teal)':'var(--red)'}">P&L: $${estPnl} (${entryDiff}%)</div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px;font-size:11px">
+          <div><span style="color:var(--text3)">Entry</span><br><span class="mono">$${t.entry}</span></div>
+          <div><span style="color:var(--text3)">Stop</span><br><span class="mono" style="color:var(--red)">$${t.stop}</span></div>
+          <div><span style="color:var(--text3)">Target</span><br><span class="mono" style="color:var(--teal)">$${t.target}</span></div>
+        </div>
+        ${thesis.pattern_name ? `
+          <div style="background:var(--bg3);border-radius:6px;padding:8px;margin-bottom:8px">
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+              <span style="font-size:11px;color:var(--teal);font-weight:700">${thesis.pattern_name}</span>
+              <span style="font-size:11px;color:${predColor};font-weight:700">${thesis.prediction||'—'} · <span style="color:${confColor}">${thesis.confidence||0}%</span></span>
+            </div>
+            <div style="font-size:10px;color:var(--text2);line-height:1.4">${(thesis.reasoning||'').slice(0,120)}...</div>
+            ${thesis.invalidation ? `<div style="font-size:10px;color:var(--red);margin-top:4px">⚠ ${thesis.invalidation}</div>` : ''}
+          </div>
+        ` : ''}
+        ${update.current_assessment ? `<div style="font-size:10px;color:var(--text2);margin-bottom:8px;font-style:italic">"${update.current_assessment}"</div>` : ''}
+        <div style="display:flex;gap:6px">
+          ${update.action==='EXIT' ? `<button class="btn btn-danger" style="font-size:11px;padding:6px 12px;flex:1" onclick="closePtPosition('${t.id}')">🚨 EXIT NOW</button>` : `<button class="btn btn-ghost" style="font-size:11px;padding:6px 12px;flex:1" onclick="closePtPosition('${t.id}')">Close Position</button>`}
+          <button class="btn btn-ghost" style="font-size:11px;padding:6px 10px" onclick="ptCheckOne('${t.id}')">🔄</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function ptCheckOne(id) {
+  const open = ptGetOpen();
+  const idx = open.findIndex(t => t.id === id);
+  if (idx === -1) return;
+  showToast('Updating position...', 'info');
+  const update = await runPtCheckIn(open[idx]);
+  open[idx].aiUpdates = [...(open[idx].aiUpdates || []).slice(-4), update];
+  open[idx].latestUpdate = update;
+  ptSaveOpen(open);
+  renderPtPositions();
+}
+
+// --- RENDER TRADE LOG ---
+function renderPtLog() {
+  const trades = ptGetTrades();
+  const tbody = document.getElementById('ptLogBody');
+  if (!tbody) return;
+  if (!trades.length) { tbody.innerHTML = '<tr><td colspan="11" style="color:var(--text3);text-align:center;padding:20px">No closed trades yet</td></tr>'; return; }
+  tbody.innerHTML = [...trades].reverse().map((t, i) => {
+    const score = t.aiScore || {};
+    const gradeColor = { A:'var(--teal)', B:'var(--blue)', C:'var(--yellow)', D:'orange', F:'var(--red)' }[score.grade] || 'var(--text3)';
+    const pnlColor = t.pnl >= 0 ? 'var(--teal)' : 'var(--red)';
+    return `<tr>
+      <td>${trades.length - i}</td>
+      <td class="mono" style="color:var(--teal)">${t.ticker}</td>
+      <td style="color:${t.side==='BUY'?'var(--teal)':'var(--red)'}">${t.side}</td>
+      <td class="mono">$${t.entry}</td>
+      <td class="mono">$${t.exitPrice||'—'}</td>
+      <td class="mono">${t.shares}</td>
+      <td class="mono" style="color:${pnlColor}">${t.pnl>=0?'+':''}$${t.pnl}</td>
+      <td class="mono">${t.rr||'—'}</td>
+      <td>${t.daysHeld||0}d</td>
+      <td style="color:${gradeColor};font-weight:700">${score.grade||'—'}</td>
+      <td>${t.pnl>=0?'<span style="color:var(--teal)">WIN</span>':'<span style="color:var(--red)">LOSS</span>'}</td>
+    </tr>`;
+  }).join('');
+}
+
+function exportTradeLog() {
+  const trades = ptGetTrades();
+  if (!trades.length) { showToast('No trades to export'); return; }
+  const csv = ['#,Ticker,Side,Entry,Exit,Shares,P&L,R:R,Days,Grade'].concat(
+    trades.map((t,i) => `${i+1},${t.ticker},${t.side},$${t.entry},$${t.exitPrice||''},${t.shares},$${t.pnl||''},${t.rr||''},${t.daysHeld||0},${t.aiScore?.grade||''}`)
+  ).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'edgeos_trades.csv'; a.click();
+}
+
+// --- ALPACA INTEGRATION ---
+async function loadAlpacaAccount() {
+  if (!getAlpacaKey() || !getAlpacaSecret()) {
+    const sl = document.getElementById('ptStatusLine');
+    if (sl) sl.textContent = 'Add Alpaca keys in settings to connect paper account';
+    return;
+  }
+  try {
+    const [account, clock] = await Promise.all([
+      alpacaFetch('/v2/account'),
+      alpacaFetch('/v2/clock')
+    ]);
+    alpacaAccount = account;
+    const portfolioEl = document.getElementById('ptPortfolio');
+    const cashEl = document.getElementById('ptCash');
+    const dayPnlEl = document.getElementById('ptDayPnl');
+    const totalRetEl = document.getElementById('ptTotalReturn');
+    const buyPowEl = document.getElementById('ptBuyPower');
+    const mktEl = document.getElementById('ptMarketStatus');
+    if (portfolioEl) portfolioEl.textContent = '$' + parseFloat(account.portfolio_value).toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2});
+    if (cashEl) cashEl.textContent = '$' + parseFloat(account.cash).toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2});
+    if (buyPowEl) buyPowEl.textContent = '$' + parseFloat(account.buying_power).toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2});
+    const dayPnl = parseFloat(account.equity) - parseFloat(account.last_equity);
+    const dayPnlPct = (dayPnl / parseFloat(account.last_equity) * 100).toFixed(2);
+    if (dayPnlEl) { dayPnlEl.textContent = `${dayPnl>=0?'+':''}$${dayPnl.toFixed(2)} (${dayPnlPct}%)`; dayPnlEl.style.color = dayPnl >= 0 ? 'var(--teal)' : 'var(--red)'; }
+    const totalRet = ((parseFloat(account.equity) - 100000) / 100000 * 100).toFixed(2);
+    if (totalRetEl) { totalRetEl.textContent = `${totalRet>=0?'+':''}${totalRet}%`; totalRetEl.style.color = parseFloat(totalRet) >= 0 ? 'var(--teal)' : 'var(--red)'; }
+    if (mktEl) { mktEl.textContent = clock.is_open ? '● OPEN' : '● CLOSED'; mktEl.style.color = clock.is_open ? 'var(--teal)' : 'var(--red)'; }
+    const sl = document.getElementById('ptStatusLine');
+    if (sl) sl.textContent = `Connected · ${clock.is_open ? 'Market OPEN' : 'Market CLOSED · Next open: ' + new Date(clock.next_open).toLocaleTimeString()}`;
+    // Also update autotrader dashboard
+    const atPortfolioEl = document.getElementById('atPortfolio');
+    const atCashEl = document.getElementById('atCash');
+    const atDayPnlEl = document.getElementById('atDayPnl');
+    const atTotalRetEl = document.getElementById('atTotalReturn');
+    const atMktEl = document.getElementById('atMarket');
+    const atSl = document.getElementById('atStatusLine');
+    if (atPortfolioEl) atPortfolioEl.textContent = '$' + parseFloat(account.portfolio_value).toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2});
+    if (atCashEl) atCashEl.textContent = '$' + parseFloat(account.cash).toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2});
+    if (atDayPnlEl) { atDayPnlEl.textContent = `${dayPnl>=0?'+':''}$${dayPnl.toFixed(2)}`; atDayPnlEl.style.color = dayPnl >= 0 ? 'var(--teal)' : 'var(--red)'; }
+    if (atTotalRetEl) { atTotalRetEl.textContent = `${totalRet>=0?'+':''}${totalRet}%`; atTotalRetEl.style.color = parseFloat(totalRet) >= 0 ? 'var(--teal)' : 'var(--red)'; }
+    if (atMktEl) { atMktEl.textContent = clock.is_open ? '● OPEN' : '● CLOSED'; atMktEl.style.color = clock.is_open ? 'var(--teal)' : 'var(--red)'; }
+    if (atSl) atSl.textContent = `Connected · ${clock.is_open ? 'Market OPEN' : 'Market CLOSED'}`;
+    const positions = await alpacaFetch('/v2/positions');
+    alpacaPositions = positions;
+    const atPosCountEl = document.getElementById('atPositionCount');
+    if (atPosCountEl) atPosCountEl.textContent = positions.length;
+    const atPosList = document.getElementById('atPositionsList');
+    if (atPosList) {
+      atPosList.innerHTML = positions.length ? positions.map(p => {
+        const unreal = parseFloat(p.unrealized_pl);
+        const unrPct = parseFloat(p.unrealized_plpc) * 100;
+        return `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)">
+          <div><span class="mono" style="color:var(--teal);font-weight:700">${p.symbol}</span> <span style="font-size:10px;color:var(--text2)">${p.qty} shs</span></div>
+          <div style="text-align:right"><span class="mono" style="color:${unreal>=0?'var(--teal)':'var(--red)'};">${unreal>=0?'+':''}$${unreal.toFixed(2)}</span> <span style="font-size:10px;color:var(--text3)">(${unrPct>=0?'+':''}${unrPct.toFixed(1)}%)</span></div>
+        </div>`;
+      }).join('') : '<div style="color:var(--text3);font-size:12px">No open positions</div>';
+    }
+  } catch(e) {
+    console.error('[Alpaca]', e.message);
+    const sl = document.getElementById('ptStatusLine');
+    if (sl) sl.textContent = 'Alpaca connection error: ' + e.message.slice(0, 80);
+  }
+}
+
+async function sendToAlpaca() {
+  if (!getAlpacaKey() || !getAlpacaSecret()) { showToast('Add Alpaca keys first', 'error'); return; }
+  const ticker = document.getElementById('ptTicker').value.trim().toUpperCase();
+  const entry = parseFloat(document.getElementById('ptEntry').value);
+  const shares = parseInt(document.getElementById('ptShares').value) || 1;
+  const stop = parseFloat(document.getElementById('ptStop').value);
+  const target = parseFloat(document.getElementById('ptTarget').value);
+  if (!ticker || isNaN(entry) || isNaN(stop) || isNaN(target)) { showToast('Fill in all fields', 'error'); return; }
+  try {
+    const clock = await alpacaFetch('/v2/clock');
+    if (!clock.is_open) { showToast('Market is closed', 'error'); return; }
+    const order = await alpacaFetch('/v2/orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        symbol: ticker, qty: String(shares), side: ptSide === 'BUY' ? 'buy' : 'sell',
+        type: 'limit', limit_price: String(entry), time_in_force: 'gtc',
+        order_class: 'bracket',
+        stop_loss: { stop_price: String(stop) },
+        take_profit: { limit_price: String(target) }
+      })
+    });
+    showToast(`Order placed on Alpaca: ${ticker} ${shares}sh @ $${entry}`);
+    console.log('[Alpaca Order]', order);
+    addToAutoTraderLog(`ORDER PLACED — ${ticker} ${ptSide} ${shares}sh @ $${entry}, Stop $${stop}, Target $${target} | Order ID: ${order.id}`, 'success');
+  } catch(e) {
+    showToast('Alpaca order failed: ' + e.message.slice(0,80), 'error');
+  }
+}
+
+// --- TOAST ---
+function showToast(msg, type='success') {
+  const toast = document.createElement('div');
+  const color = type==='error' ? 'var(--red)' : type==='info' ? 'var(--yellow)' : 'var(--teal)';
+  toast.style.cssText = `position:fixed;bottom:24px;right:24px;background:var(--bg2);border:1px solid ${color};color:${color};padding:12px 18px;border-radius:8px;font-family:Space Mono,monospace;font-size:12px;font-weight:700;z-index:9999;animation:fadeIn 0.2s;max-width:360px`;
+  toast.textContent = msg;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 3500);
+}
+
+// ============================================================
+// AUTO TRADER TAB
+// ============================================================
+let autoTraderLog = [];
+let autoTraderRunning = false;
+let autoTraderInterval = null;
+
+function addToAutoTraderLog(msg, type='info') {
+  const timestamp = new Date().toLocaleTimeString();
+  autoTraderLog.unshift({ timestamp, msg, type });
+  if (autoTraderLog.length > 100) autoTraderLog.pop();
+  renderAutoTraderLog();
+}
+
+function renderAutoTraderLog() {
+  const el = document.getElementById('atLogFeed');
+  if (!el) return;
+  const colorMap = { success: 'var(--teal)', error: 'var(--red)', info: 'var(--text2)', warning: 'var(--yellow)' };
+  el.innerHTML = autoTraderLog.slice(0, 50).map(entry => `
+    <div style="padding:6px 0;border-bottom:1px solid var(--border);display:flex;gap:10px">
+      <span class="mono" style="color:var(--text3);font-size:10px;flex-shrink:0">${entry.timestamp}</span>
+      <span style="color:${colorMap[entry.type]||'var(--text2)'};font-size:11px">${entry.msg}</span>
+    </div>
+  `).join('');
+}
+
+async function runAiScan() {
+  if (autoTraderRunning) { showToast('Scan already running', 'info'); return; }
+  if (!getAlpacaKey()) { showToast('Add Alpaca keys to use Auto Trader', 'error'); return; }
+  autoTraderRunning = true;
+  const btn = document.getElementById('atScanBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ SCANNING...'; }
+  addToAutoTraderLog('AI Scan initiated...', 'info');
+  try {
+    const clock = await alpacaFetch('/v2/clock');
+    if (!clock.is_open) { addToAutoTraderLog('Market is CLOSED — scan aborted', 'warning'); showToast('Market is closed', 'error'); return; }
+    const account = await alpacaFetch('/v2/account');
+    const portfolioValue = parseFloat(account.portfolio_value);
+    const cash = parseFloat(account.cash);
+    const currentPositions = await alpacaFetch('/v2/positions');
+    const maxRisk = portfolioValue * 0.02;
+    addToAutoTraderLog(`Account: $${portfolioValue.toFixed(0)} portfolio, $${cash.toFixed(0)} cash, ${currentPositions.length} open positions`, 'info');
+    if (currentPositions.length >= 5) { addToAutoTraderLog('Max 5 positions reached — skipping scan', 'warning'); return; }
+    const defaultCandidates = ['NVDA','AMD','AAPL','TSLA','META','MSFT','GOOGL','AMZN','SPY','QQQ'];
+    const screenerCandidates = (window.screenerData || []).slice(0, 10).map(s => s.ticker);
+    const candidates = screenerCandidates.length >= 5 ? screenerCandidates : defaultCandidates;
+    addToAutoTraderLog(`Analyzing ${candidates.length} candidates: ${candidates.join(', ')}`, 'info');
+    for (let i = 0; i < candidates.length && currentPositions.length < 5; i += 3) {
+      const batch = candidates.slice(i, i+3);
+      await Promise.allSettled(batch.map(ticker => analyzeAndMaybeExecute(ticker, account, currentPositions, maxRisk)));
+    }
+    addToAutoTraderLog('AI Scan complete', 'success');
+  } catch(e) {
+    addToAutoTraderLog('Scan error: ' + e.message, 'error');
+  } finally {
+    autoTraderRunning = false;
+    if (btn) { btn.disabled = false; btn.textContent = '🤖 RUN AI SCAN'; }
+  }
+}
+
+async function analyzeAndMaybeExecute(ticker, account, currentPositions, maxRisk) {
+  addToAutoTraderLog(`${ticker} — analyzing...`, 'info');
+  try {
+    if (currentPositions.find(p => p.symbol === ticker)) {
+      addToAutoTraderLog(`${ticker} — SKIP: already holding`, 'warning'); return;
+    }
+    const polyKey = getPolygonKey();
+    let ohlcStr = 'no data';
+    if (polyKey) {
+      const to = new Date(); const from = new Date(to - 60*86400000);
+      const fmt = d => d.toISOString().split('T')[0];
+      const res = await fetch(`https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${fmt(from)}/${fmt(to)}?adjusted=true&sort=asc&limit=100&apiKey=${polyKey}`);
+      const json = await res.json();
+      if (json.results) ohlcStr = JSON.stringify(json.results.slice(-20).map(b => ({ d: new Date(b.t).toISOString().split('T')[0], o: b.o.toFixed(2), h: b.h.toFixed(2), l: b.l.toFixed(2), c: b.c.toFixed(2), v: b.v })));
+    }
+    let earningsWarning = 'none';
+    const finnKey = getFinnhubKey();
+    if (finnKey) {
+      const today = new Date(); const future = new Date(today.getTime() + 5*86400000);
+      const fmt = d => d.toISOString().split('T')[0];
+      try {
+        const er = await fetch(`https://finnhub.io/api/v1/calendar/earnings?from=${fmt(today)}&to=${fmt(future)}&token=${finnKey}`);
+        const erj = await er.json();
+        const hasEarnings = (erj.earningsCalendar||[]).find(e => e.symbol === ticker);
+        if (hasEarnings) earningsWarning = 'earnings within 5 days';
+      } catch(e2) {}
+    }
+    if (earningsWarning !== 'none') {
+      addToAutoTraderLog(`${ticker} — SKIP: ${earningsWarning}`, 'warning'); return;
+    }
+    const portfolioValue = parseFloat(account.portfolio_value);
+    const cash = parseFloat(account.cash);
+    const raw = await callClaude(
+      'You are an autonomous paper trading AI. Analyze chart data and decide whether to trade. Apply strict risk management. Respond ONLY in valid JSON.',
+      `Portfolio: $${portfolioValue.toFixed(0)}, Cash: $${cash.toFixed(0)}, Open positions: ${currentPositions.length}/5, Max risk per trade: $${maxRisk.toFixed(0)}\n\nTicker: ${ticker}\n60-day OHLC (recent 20 bars): ${ohlcStr}\n\nRespond ONLY with: {"action":"BUY","ticker":"${ticker}","shares":10,"order_type":"limit","limit_price":0,"stop_loss":0,"take_profit":0,"pattern":"","confidence":0,"reasoning":"","risk_amount":0,"skip_reason":null}`,
+      700
+    );
+    const decision = JSON.parse(stripFences(raw));
+    addToAutoTraderLog(`${ticker} — AI decision: ${decision.action}, pattern: ${decision.pattern}, confidence: ${decision.confidence}%, reasoning: ${decision.reasoning?.slice(0,80)}`, decision.action==='SKIP'?'warning':'info');
+    if (decision.action === 'SKIP') return;
+    if (decision.confidence < 65) { addToAutoTraderLog(`${ticker} — SKIP: confidence ${decision.confidence}% < 65%`, 'warning'); return; }
+    if (decision.risk_amount > maxRisk) { addToAutoTraderLog(`${ticker} — SKIP: risk $${decision.risk_amount} > max $${maxRisk.toFixed(0)}`, 'warning'); return; }
+    if (decision.limit_price * decision.shares > cash) { addToAutoTraderLog(`${ticker} — SKIP: insufficient buying power`, 'warning'); return; }
+    const side = decision.action === 'SHORT' ? 'sell' : 'buy';
+    const order = await alpacaFetch('/v2/orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        symbol: ticker, qty: String(decision.shares), side,
+        type: 'limit', limit_price: String(decision.limit_price), time_in_force: 'gtc',
+        order_class: 'bracket',
+        stop_loss: { stop_price: String(decision.stop_loss) },
+        take_profit: { limit_price: String(decision.take_profit) }
+      })
+    });
+    addToAutoTraderLog(`ORDER PLACED — ${ticker} ${decision.action} ${decision.shares}sh @ $${decision.limit_price}, Stop $${decision.stop_loss}, Target $${decision.take_profit} | ID: ${order.id}`, 'success');
+    currentPositions.push({ symbol: ticker });
+  } catch(e) {
+    addToAutoTraderLog(`${ticker} — ERROR: ${e.message.slice(0,80)}`, 'error');
+  }
+}
+
+async function generatePerformanceReport() {
+  const trades = ptGetTrades();
+  if (trades.length < 5) { showToast('Need at least 5 closed trades for report', 'info'); return; }
+  document.getElementById('atReportLoading').style.display = 'flex';
+  document.getElementById('atReportOutput').style.display = 'none';
+  try {
+    const summary = trades.slice(-50).map(t => `${t.ticker} ${t.side} Entry:$${t.entry} Exit:$${t.exitPrice||'?'} P&L:$${t.pnl||0} Grade:${t.aiScore?.grade||'?'}`).join('\n');
+    const wins = trades.filter(t => (t.pnl||0)>0).length;
+    const result = await callClaude(
+      'You are the autonomous trading AI for EDGE//OS reviewing your own performance. Be honest and analytical.',
+      `You have completed ${trades.length} paper trades. Win rate: ${(wins/trades.length*100).toFixed(0)}%\n\nTrade history:\n${summary}\n\nWrite a detailed performance report: which patterns are working, which are failing, mistakes, confidence calibration accuracy, and whether the system is ready for live trading (criteria: 30+ trades, 50%+ win rate, profit factor >1.5). Be specific.`,
+      1500
+    );
+    document.getElementById('atReportOutput').textContent = result;
+    document.getElementById('atReportOutput').style.display = 'block';
+  } catch(e) {
+    document.getElementById('atReportOutput').textContent = 'Report generation failed: ' + e.message;
+    document.getElementById('atReportOutput').style.display = 'block';
+  } finally {
+    document.getElementById('atReportLoading').style.display = 'none';
+  }
+}
+
+// ============================================================
+// AI ACCURACY REPORT CARD
+// ============================================================
+function generateAiAccuracyReport() {
+  const log = ptGetLog();
+  const el = document.getElementById('aiAccuracyContent');
+  if (!el) return;
+  if (!log.length) { el.innerHTML = '<div style="color:var(--text3);font-size:12px">No completed trades with AI predictions yet</div>'; return; }
+  const total = log.length;
+  const correct = log.filter(l => (l.predicted === 'WIN' && l.actual === 'WIN') || (l.predicted === 'LOSS' && l.actual === 'LOSS')).length;
+  const accuracy = Math.round(correct / total * 100);
+  const accColor = accuracy >= 60 ? 'var(--teal)' : accuracy >= 45 ? 'var(--yellow)' : 'var(--red)';
+  const wins = log.filter(l => l.actual === 'WIN').length;
+  const winRate = Math.round(wins / total * 100);
+  const patterns = {};
+  log.forEach(l => {
+    if (!patterns[l.pattern]) patterns[l.pattern] = { total:0, wins:0, aiCorrect:0, pnl:0 };
+    patterns[l.pattern].total++;
+    if (l.actual === 'WIN') patterns[l.pattern].wins++;
+    if ((l.predicted==='WIN'&&l.actual==='WIN')||(l.predicted==='LOSS'&&l.actual==='LOSS')) patterns[l.pattern].aiCorrect++;
+    patterns[l.pattern].pnl += l.pnl || 0;
+  });
+  const buckets = {'50-60':[],'60-70':[],'70-80':[],'80-90':[],'90+':[]};
+  log.forEach(l => {
+    const c = l.confidence || 0;
+    const key = c >= 90 ? '90+' : c >= 80 ? '80-90' : c >= 70 ? '70-80' : c >= 60 ? '60-70' : '50-60';
+    buckets[key].push(l.actual === 'WIN' ? 1 : 0);
+  });
+  const tradePts = ptGetTrades();
+  const totalTrades = tradePts.length;
+  const tradeWins = tradePts.filter(t => (t.pnl||0) > 0).length;
+  const tradeWinRate = totalTrades ? Math.round(tradeWins/totalTrades*100) : 0;
+  const grossProfit = tradePts.filter(t=>(t.pnl||0)>0).reduce((a,t)=>a+(t.pnl||0),0);
+  const grossLoss = Math.abs(tradePts.filter(t=>(t.pnl||0)<0).reduce((a,t)=>a+(t.pnl||0),0));
+  const profitFactor = grossLoss > 0 ? (grossProfit / grossLoss).toFixed(2) : '—';
+  const checks = [
+    { label: '30+ completed trades', ok: totalTrades >= 30, val: `${totalTrades}/30` },
+    { label: 'Win rate >= 50%', ok: tradeWinRate >= 50, val: `${tradeWinRate}%` },
+    { label: 'Profit factor >= 1.5', ok: parseFloat(profitFactor) >= 1.5, val: profitFactor },
+    { label: 'AI accuracy >= 60%', ok: accuracy >= 60, val: `${accuracy}%` },
+    { label: 'Max drawdown < 15%', ok: false, val: 'N/A' },
+  ];
+  const allReady = checks.every(c => c.ok);
+  el.innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px">
+      <div class="stat-card"><div class="stat-label">PREDICTIONS</div><div class="stat-value">${total}</div></div>
+      <div class="stat-card"><div class="stat-label">AI ACCURACY</div><div class="stat-value" style="color:${accColor}">${accuracy}%</div></div>
+      <div class="stat-card"><div class="stat-label">WIN RATE</div><div class="stat-value" style="color:${winRate>=50?'var(--teal)':'var(--red)'}">${winRate}%</div></div>
+    </div>
+    <div class="panel-title">ACCURACY BY PATTERN</div>
+    <div class="table-wrap" style="margin-bottom:16px">
+      <table><thead><tr><th>Pattern</th><th>Trades</th><th>Win Rate</th><th>Avg P&L</th><th>AI Accuracy</th></tr></thead>
+      <tbody>${Object.entries(patterns).map(([p,d]) => `<tr>
+        <td class="mono" style="color:var(--teal)">${p||'—'}</td>
+        <td>${d.total}</td>
+        <td style="color:${d.wins/d.total>=0.5?'var(--teal)':'var(--red)'}">${Math.round(d.wins/d.total*100)}%</td>
+        <td class="mono" style="color:${d.pnl>=0?'var(--teal)':'var(--red)'}">${d.pnl>=0?'+':''}$${d.pnl.toFixed(0)}</td>
+        <td style="color:${d.aiCorrect/d.total>=0.6?'var(--teal)':'var(--yellow)'}">${Math.round(d.aiCorrect/d.total*100)}%</td>
+      </tr>`).join('')}</tbody></table>
+    </div>
+    <div class="panel-title">CONFIDENCE CALIBRATION</div>
+    <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+      ${Object.entries(buckets).map(([range, vals]) => {
+        const actual = vals.length ? Math.round(vals.reduce((a,b)=>a+b,0)/vals.length*100) : null;
+        return `<div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:10px;text-align:center;min-width:70px">
+          <div style="font-size:9px;color:var(--text3);margin-bottom:4px">${range}% conf</div>
+          <div style="font-size:18px;font-weight:700;color:${actual===null?'var(--text3)':actual>=parseInt(range)?'var(--teal)':'var(--red)'}">${actual===null?'—':actual+'%'}</div>
+          <div style="font-size:9px;color:var(--text3)">${vals.length} trades</div>
+        </div>`;
+      }).join('')}
+    </div>
+    <div class="panel-title">GO LIVE CHECKLIST</div>
+    <div style="margin-bottom:16px">
+      ${checks.map(c => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="color:${c.ok?'var(--teal)':'var(--red)'};font-size:14px">${c.ok?'✓':'✗'}</span>
+            <span style="font-size:12px;color:var(--text)">${c.label}</span>
+          </div>
+          <span class="mono" style="font-size:12px;color:${c.ok?'var(--teal)':'var(--text3)'}">${c.val}</span>
+        </div>
+      `).join('')}
+    </div>
+    <div style="padding:14px;border-radius:8px;background:${allReady?'rgba(0,229,176,0.1)':'rgba(255,61,90,0.08)'};border:1px solid ${allReady?'var(--teal)':'var(--red)'};text-align:center">
+      <div style="font-size:13px;font-weight:700;color:${allReady?'var(--teal)':'var(--red)'}">${allReady?'✅ SYSTEM READY — Edge confirmed. Consider transitioning to live trading with small size.':'⏳ CONTINUE PAPER TRADING — System not ready yet. Keep building your edge.'}</div>
+    </div>
+  `;
+}
+
+// Init Alpaca from sessionStorage on load
+(function() {
+  const alpacaStored = sessionStorage.getItem('edge_alpaca_key');
+  if (alpacaStored) window.ALPACA_KEY = alpacaStored;
+  const alpacaSecretStored = sessionStorage.getItem('edge_alpaca_secret');
+  if (alpacaSecretStored) window.ALPACA_SECRET = alpacaSecretStored;
+})();
+
 </script>
 </body>
 </html>
