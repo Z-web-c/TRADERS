@@ -879,7 +879,10 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
   <div class="panel" style="margin-bottom:20px">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
       <div class="panel-title" style="margin:0">OPEN POSITIONS</div>
-      <div id="pt2OpenCount" style="font-size:11px;color:var(--text3)">0 open</div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div id="pt2RefreshStatus" style="font-size:10px;color:var(--text3);font-family:Space Mono,monospace">⟳ Prices refresh every 60s</div>
+        <div id="pt2OpenCount" style="font-size:11px;color:var(--text3)">0 open</div>
+      </div>
     </div>
     <div id="pt2PositionsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px">
       <div style="color:var(--text3);font-size:12px;padding:20px;text-align:center">No open positions. Run AI Scan to find trades.</div>
@@ -975,29 +978,7 @@ const PriceEngine = {
     const cached = this.cache[ticker];
     if (cached && Date.now() - cached.fetchedAt < this.CACHE_MS) return cached;
 
-    // 1. Finnhub real-time quote (best for free accounts)
-    if (getFinnhubKey()) {
-      try {
-        const r = await fetch(`https://finnhub.io/api/v1/quote?symbol=${ticker}&token=${getFinnhubKey()}`);
-        if (r.ok) {
-          const j = await r.json();
-          if (j.c && j.c > 0) {
-            const result = {
-              ticker, current: j.c, prevClose: j.pc,
-              open: j.o, high: j.h, low: j.l, volume: null,
-              changeAmt: j.d, changePct: j.dp,
-              source: 'finnhub',
-              fetchedAt: Date.now(),
-              displayTime: new Date().toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit', timeZone:'America/New_York' }) + ' ET'
-            };
-            this.cache[ticker] = result;
-            return result;
-          }
-        }
-      } catch(e) { console.warn(`Finnhub failed for ${ticker}:`, e.message); }
-    }
-
-    // 2. Polygon snapshot
+    // 1. Polygon snapshot — last trade price (real-time)
     if (getPolygonKey()) {
       try {
         const r = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${ticker}?apiKey=${getPolygonKey()}`);
@@ -1585,20 +1566,15 @@ async function runProjection() {
       let livePrice = null;
       let livePriceSource = null;
       let livePriceTime = null;
-      // Try Finnhub first (most current)
-      if (getFinnhubKey()) {
-        try {
-          const fhr = await fetch(`https://finnhub.io/api/v1/quote?symbol=${ticker}&token=${getFinnhubKey()}`);
-          if (fhr.ok) { const fhj = await fhr.json(); if (fhj.c && fhj.c > 0) { livePrice = fhj.c; livePriceSource = 'Finnhub'; } }
-        } catch(e) {}
-      }
-      // Fallback: Polygon snapshot
-      if (!livePrice) {
-        try {
-          const sr = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${ticker}?apiKey=${getPolygonKey()}`);
-          if (sr.ok) { const sj = await sr.json(); const p = sj?.ticker?.day?.c || sj?.ticker?.prevDay?.c; if (p) { livePrice = p; livePriceSource = 'Snapshot'; } }
-        } catch(e) {}
-      }
+      // Polygon snapshot for live price
+      try {
+        const sr = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${ticker}?apiKey=${getPolygonKey()}`);
+        if (sr.ok) {
+          const sj = await sr.json();
+          const p = sj?.ticker?.lastTrade?.p || sj?.ticker?.day?.c || sj?.ticker?.prevDay?.c;
+          if (p && p > 0) { livePrice = p; livePriceSource = sj?.ticker?.lastTrade?.p ? 'Live' : 'Snapshot'; }
+        }
+      } catch(e) {}
       if (livePrice) {
         livePriceTime = new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
         const lastOHLC = priceData.closes[priceData.closes.length - 1];
@@ -2231,25 +2207,17 @@ async function screenerSendToPaperTrader(ticker, score, entry, stop, target, btn
     return;
   }
 
-  // FIX 2: Get live price via snapshot first
+  // Get live price via Polygon snapshot
   let fillBase = entry;
-  let priceSource = 'card';
   try {
     const snapResp = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${ticker}?apiKey=${getPolygonKey()}`);
     if (snapResp.ok) {
       const snapJson = await snapResp.json();
       const snap = snapJson?.ticker;
-      const live = snap?.day?.c || snap?.prevDay?.c;
-      if (live && live > 0) { fillBase = live; priceSource = 'snapshot'; }
+      const live = snap?.lastTrade?.p || snap?.day?.c || snap?.prevDay?.c;
+      if (live && live > 0) { fillBase = live; }
     }
   } catch(e) {}
-  // Also try Finnhub for live price
-  if (priceSource !== 'snapshot' && getFinnhubKey()) {
-    try {
-      const fhResp = await fetch(`https://finnhub.io/api/v1/quote?symbol=${ticker}&token=${getFinnhubKey()}`);
-      if (fhResp.ok) { const fhj = await fhResp.json(); if (fhj.c && fhj.c > 0) { fillBase = fhj.c; priceSource = 'finnhub'; } }
-    } catch(e) {}
-  }
 
   const fillPrice = parseFloat((fillBase * 1.001).toFixed(2)); // 0.1% slippage
 
@@ -2399,23 +2367,17 @@ async function runScreener() {
           } catch(e) {}
         }
 
-        // FIX 2: Fetch live price to patch OHLC last bar before scoring
+        // Fetch live price via Polygon snapshot to patch OHLC last bar before scoring
         let liveBarPrice = null;
         let liveBarSource = 'OHLC';
-        // Finnhub quote first (most current)
-        if (getFinnhubKey()) {
-          try {
-            const fhr = await fetch(`https://finnhub.io/api/v1/quote?symbol=${base.ticker}&token=${getFinnhubKey()}`);
-            if (fhr.ok) { const fhj = await fhr.json(); if (fhj.c && fhj.c > 0) { liveBarPrice = fhj.c; liveBarSource = 'Live'; } }
-          } catch(e) {}
-        }
-        // Polygon snapshot fallback
-        if (!liveBarPrice) {
-          try {
-            const sr = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${base.ticker}?apiKey=${getPolygonKey()}`);
-            if (sr.ok) { const sj = await sr.json(); const p = sj?.ticker?.day?.c || sj?.ticker?.prevDay?.c; if (p) { liveBarPrice = p; liveBarSource = 'Snapshot'; } }
-          } catch(e) {}
-        }
+        try {
+          const sr = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${base.ticker}?apiKey=${getPolygonKey()}`);
+          if (sr.ok) {
+            const sj = await sr.json();
+            const p = sj?.ticker?.lastTrade?.p || sj?.ticker?.day?.c || sj?.ticker?.prevDay?.c;
+            if (p && p > 0) { liveBarPrice = p; liveBarSource = sj?.ticker?.lastTrade?.p ? 'Live' : 'Snapshot'; }
+          }
+        } catch(e) {}
         // Patch last bar's close with live price if we got one
         if (liveBarPrice && data.results.length > 0) {
           data.results[data.results.length - 1] = { ...data.results[data.results.length - 1], c: liveBarPrice };
@@ -3210,11 +3172,19 @@ function pt2UpdateCards() {
   const winRate = closed.length > 0 ? ((acct.total_wins || 0) / closed.length * 100) : null;
   const marketOpen = pt2IsMarketOpen();
 
+  // Today P&L = realized today + current unrealized
+  const todayStr = new Date().toDateString();
+  const realizedToday = closed
+    .filter(t => new Date(t.sell_date || 0).toDateString() === todayStr)
+    .reduce((sum, t) => sum + (t.realized_pnl || 0), 0);
+  const unrealizedNow = open.reduce((sum, t) => sum + (t.unrealized_pnl || 0), 0);
+  const todayPnl = realizedToday + unrealizedNow;
+
   const setEl = (id, text, color) => { const el = document.getElementById(id); if (el) { el.textContent = text; if (color) el.style.color = color; } };
 
   setEl('pt2Portfolio', safeMoney(portfolioValue), totalPnl >= 0 ? 'var(--teal)' : 'var(--red)');
   setEl('pt2Cash', safeMoney(acct.cash));
-  setEl('pt2DayPnl', (totalPnl >= 0 ? '+' : '-') + safeMoney(totalPnl).replace('$','') + ' (' + safePct(returnPct).replace('+','').replace('-','') + ')', totalPnl >= 0 ? 'var(--teal)' : 'var(--red)');
+  setEl('pt2DayPnl', (todayPnl >= 0 ? '+' : '-') + safeMoney(todayPnl).replace('$',''), todayPnl >= 0 ? 'var(--teal)' : 'var(--red)');
   setEl('pt2Return', safePct(returnPct), returnPct >= 0 ? 'var(--teal)' : 'var(--red)');
   setEl('pt2WinRate', winRate !== null ? winRate.toFixed(1) + '%' : '—', winRate !== null ? (winRate >= 50 ? 'var(--teal)' : 'var(--red)') : null);
   setEl('pt2Market', marketOpen ? '● OPEN' : '● CLOSED', marketOpen ? 'var(--teal)' : 'var(--red)');
@@ -3484,10 +3454,20 @@ function pt2ResetAccount() {
 }
 
 // --- FETCH CURRENT PRICE ---
-// FIX 2: Use OHLC close + snapshot fallback; never use paid /v2/last/trade/ endpoint
+// Polygon snapshot: lastTrade.p (real-time) → day.c → prevDay.c
 async function pt2FetchPrice(ticker) {
-  const result = await fetchCurrentPrice(ticker, getPolygonKey());
-  return result ? result.price : null;
+  try {
+    const r = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${ticker}?apiKey=${getPolygonKey()}`);
+    if (r.ok) {
+      const j = await r.json();
+      const snap = j?.ticker;
+      const p = snap?.lastTrade?.p || snap?.day?.c || snap?.prevDay?.c;
+      if (p && p > 0) return parseFloat(p);
+    }
+  } catch(e) {}
+  // Fallback to PriceEngine (uses OHLC)
+  const pd = await PriceEngine.getPrice(ticker);
+  return pd ? pd.current : null;
 }
 
 // --- SLIPPAGE ---
@@ -4056,13 +4036,29 @@ function pt2Init() {
   pt2RenderTradeLog();
   pt2UpdateEquityChart();
   pt2UpdateRealismReport();
+  // Refresh live prices on tab open (non-blocking)
+  if (getPolygonKey()) {
+    const el = document.getElementById('pt2RefreshStatus');
+    if (el) el.textContent = '⟳ Updating prices...';
+    pt2UpdatePositions().then(() => {
+      const el2 = document.getElementById('pt2RefreshStatus');
+      const t = new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
+      if (el2) el2.textContent = `✓ Updated · ${t}`;
+    });
+  }
 }
 
-// Auto-refresh cards every 60 seconds
+// Auto-refresh positions every 60 seconds while Paper Trader tab is active
 setInterval(() => {
-  if (document.getElementById('tab-papertrader')?.classList.contains('active')) {
-    pt2UpdateCards();
-  }
+  if (!document.getElementById('tab-papertrader')?.classList.contains('active')) return;
+  if (!getPolygonKey()) { pt2UpdateCards(); return; }
+  const el = document.getElementById('pt2RefreshStatus');
+  if (el) el.textContent = '⟳ Updating prices...';
+  pt2UpdatePositions().then(() => {
+    const el2 = document.getElementById('pt2RefreshStatus');
+    const t = new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
+    if (el2) el2.textContent = `✓ Updated · ${t}`;
+  });
 }, 60000);
 
 
