@@ -289,9 +289,7 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
     <input type="password" id="polygonKeyInput" class="input" placeholder="your polygon.io key..." style="margin-bottom:12px">
     <label class="label">YAHOO FINANCE API KEY (REAL-TIME PRICES) <span style="color:var(--teal)">★ primary price source</span></label>
     <input type="password" id="yahooKeyInput" class="input" placeholder="your RapidAPI key..." style="margin-bottom:12px">
-    <label class="label">FINNHUB API KEY <span style="color:var(--text3)">(for earnings calendar)</span></label>
-    <input type="password" id="finnhubKeyInput" class="input" placeholder="your finnhub key..." style="margin-bottom:16px">
-    <p style="font-size:11px;color:var(--text3);margin-bottom:16px;margin-top:-8px">Free tiers work fine. Get keys at polygon.io, finnhub.io, and rapidapi.com</p>
+    <p style="font-size:11px;color:var(--text3);margin-bottom:16px;margin-top:-8px">Free tiers work fine. Get keys at polygon.io and rapidapi.com</p>
     <div style="display:flex;gap:10px">
       <button class="btn btn-primary" onclick="saveApiKey()" style="flex:1">ACTIVATE EDGE//OS</button>
       <button class="btn btn-ghost" onclick="dismissModal()">SKIP</button>
@@ -948,9 +946,7 @@ function getApiKey() {
 function getPolygonKey() {
   return window.POLYGON_API_KEY || sessionStorage.getItem('edge_polygon_key') || '';
 }
-function getFinnhubKey() {
-  return window.FINNHUB_API_KEY || sessionStorage.getItem('edge_finnhub_key') || '';
-}
+function getFinnhubKey() { return ''; } // Finnhub removed — Yahoo Finance used instead
 
 // ── FIX 1: Robust JSON parser that strips markdown fences ──
 function parseAIJson(text) {
@@ -967,12 +963,17 @@ function parseAIJson(text) {
   }
 }
 
-// Yahoo Finance helpers — must be defined before PriceEngine
+// Yahoo Finance — must be defined before PriceEngine
 function getYahooKey() {
   return window.YAHOO_FINANCE_KEY || sessionStorage.getItem('yahooFinanceKey') || '76d887eff9msh2656f4a3a0743c9p1396d7jsnb045a21c8728';
 }
 const YAHOO_HOST = 'yahoo-finance166.p.rapidapi.com';
 const YAHOO_RAPIDAPI_HOST = 'yahoo-finance166.p.rapidapi.com';
+const YAHOO_HEADERS = () => ({
+  'x-rapidapi-host': YAHOO_HOST,
+  'x-rapidapi-key': getYahooKey(),
+  'Content-Type': 'application/json'
+});
 
 // ══════════════════════════════════════════════════════════════
 // PRICE ENGINE — single source of truth for all stock prices
@@ -986,81 +987,63 @@ const PriceEngine = {
     const cached = this.cache[ticker];
     if (cached && Date.now() - cached.fetchedAt < this.CACHE_MS) return cached;
 
-    const yahooKey = getYahooKey();
     const nowET = () => new Date().toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit', timeZone:'America/New_York' }) + ' ET';
 
-    // 1. Yahoo Finance get-detail (real-time)
-    try {
-      const r = await fetch(`https://${YAHOO_HOST}/api/stock/get-detail?symbol=${ticker}&region=US`, {
-        headers: { 'x-rapidapi-host': YAHOO_HOST, 'x-rapidapi-key': yahooKey }
-      });
-      if (r.ok) {
-        const j = await r.json();
-        const price = j?.price;
-        if (price && (price.regularMarketPrice?.raw != null || price.regularMarketPrice != null)) {
-          const current = parseFloat(price.regularMarketPrice?.raw ?? price.regularMarketPrice);
-          const prevClose = parseFloat(price.regularMarketPreviousClose?.raw ?? price.regularMarketPreviousClose ?? current);
-          if (current > 0) {
-            const changeAmt = current - prevClose;
-            const result = {
-              ticker,
-              current: parseFloat(current.toFixed(2)),
-              prevClose: parseFloat(prevClose.toFixed(2)),
-              open: parseFloat((price.regularMarketOpen?.raw ?? current).toFixed(2)),
-              high: parseFloat((price.regularMarketDayHigh?.raw ?? current).toFixed(2)),
-              low: parseFloat((price.regularMarketDayLow?.raw ?? current).toFixed(2)),
-              volume: parseInt(price.regularMarketVolume?.raw ?? 0),
-              changeAmt: parseFloat(changeAmt.toFixed(2)),
-              changePct: parseFloat((changeAmt / prevClose * 100).toFixed(2)),
-              marketCap: price.marketCap?.raw ?? null,
-              companyName: price.longName || price.shortName || ticker,
-              source: 'yahoo_realtime',
-              fetchedAt: Date.now(),
-              displayTime: nowET()
-            };
-            this.cache[ticker] = result;
-            return result;
-          }
-        }
-      }
-    } catch(e) { console.warn(`Yahoo get-detail failed for ${ticker}:`, e.message); }
+    // Helper: extract regularMarketPrice from any Yahoo response shape
+    const extractQuote = (data) => {
+      const q =
+        data?.quoteResponse?.result?.[0] ||
+        data?.result?.[0] ||
+        data?.price ||
+        (Array.isArray(data?.result) ? data.result[0] : null) ||
+        data;
+      if (!q) return null;
+      const raw = (v) => (v && typeof v === 'object' && 'raw' in v) ? v.raw : v;
+      const cur = parseFloat(raw(q.regularMarketPrice));
+      if (!cur || cur <= 0) return null;
+      const prev = parseFloat(raw(q.regularMarketPreviousClose) ?? cur);
+      return {
+        ticker,
+        current:   parseFloat(cur.toFixed(2)),
+        prevClose: parseFloat(prev.toFixed(2)),
+        open:      parseFloat((raw(q.regularMarketOpen)    ?? cur).toFixed(2)),
+        high:      parseFloat((raw(q.regularMarketDayHigh) ?? cur).toFixed(2)),
+        low:       parseFloat((raw(q.regularMarketDayLow)  ?? cur).toFixed(2)),
+        volume:    parseInt(raw(q.regularMarketVolume) ?? 0),
+        changeAmt: parseFloat((cur - prev).toFixed(2)),
+        changePct: parseFloat(((cur - prev) / prev * 100).toFixed(2)),
+        marketCap: raw(q.marketCap) ?? null,
+        companyName: q.longName || q.shortName || ticker,
+        source:      'yahoo_realtime',
+        fetchedAt:   Date.now(),
+        displayTime: nowET()
+      };
+    };
 
-    // 2. Yahoo Finance get-quote fallback
-    try {
-      const r = await fetch(`https://${YAHOO_HOST}/api/stock/get-quote?symbol=${ticker}&region=US`, {
-        headers: { 'x-rapidapi-host': YAHOO_HOST, 'x-rapidapi-key': yahooKey }
-      });
-      if (r.ok) {
-        const j = await r.json();
-        const quote = j?.quoteResponse?.result?.[0] || j?.result?.[0] || j;
-        if (quote?.regularMarketPrice) {
-          const current = parseFloat(quote.regularMarketPrice);
-          const prevClose = parseFloat(quote.regularMarketPreviousClose ?? current);
-          if (current > 0) {
-            const changeAmt = current - prevClose;
-            const result = {
-              ticker,
-              current: parseFloat(current.toFixed(2)),
-              prevClose: parseFloat(prevClose.toFixed(2)),
-              open: parseFloat((quote.regularMarketOpen ?? current).toFixed(2)),
-              high: parseFloat((quote.regularMarketDayHigh ?? current).toFixed(2)),
-              low: parseFloat((quote.regularMarketDayLow ?? current).toFixed(2)),
-              volume: parseInt(quote.regularMarketVolume ?? 0),
-              changeAmt: parseFloat(changeAmt.toFixed(2)),
-              changePct: parseFloat((changeAmt / prevClose * 100).toFixed(2)),
-              companyName: quote.longName || quote.shortName || ticker,
-              source: 'yahoo_realtime',
-              fetchedAt: Date.now(),
-              displayTime: nowET()
-            };
-            this.cache[ticker] = result;
-            return result;
-          }
-        }
-      }
-    } catch(e) { console.warn(`Yahoo get-quote failed for ${ticker}:`, e.message); }
+    // Try multiple Yahoo Finance endpoints in order
+    const endpoints = [
+      `https://${YAHOO_HOST}/api/stock/get-quote?symbol=${ticker}&region=US`,
+      `https://${YAHOO_HOST}/api/stock/get-detail?symbol=${ticker}&region=US`,
+      `https://${YAHOO_HOST}/api/market/get-quotes?symbols=${ticker}&region=US`
+    ];
 
-    // 3. Polygon snapshot — last resort (delayed on free tier)
+    console.log(`Fetching Yahoo price for ${ticker}...`);
+    for (const url of endpoints) {
+      try {
+        const resp = await fetch(url, { method: 'GET', headers: YAHOO_HEADERS() });
+        if (!resp.ok) { console.warn(`Yahoo HTTP ${resp.status} for ${ticker} @ ${url.split('?')[0].split('/').pop()}`); continue; }
+        const data = await resp.json();
+        console.log(`Yahoo response for ${ticker}:`, JSON.stringify(data).slice(0, 300));
+        const result = extractQuote(data);
+        if (result) {
+          console.log(`✅ Yahoo price for ${ticker}: $${result.current}`);
+          this.cache[ticker] = result;
+          return result;
+        }
+      } catch(e) { console.warn(`Yahoo failed (${url.split('?')[0].split('/').pop()}) for ${ticker}:`, e.message); }
+    }
+
+    // Last resort: Polygon snapshot (delayed on free tier)
     if (getPolygonKey()) {
       try {
         const r = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${ticker}?apiKey=${getPolygonKey()}`);
@@ -1080,6 +1063,7 @@ const PriceEngine = {
               fetchedAt: Date.now(),
               displayTime: '~15min delayed'
             };
+            console.warn(`⚠ Using delayed Polygon price for ${ticker}: $${current}`);
             this.cache[ticker] = result;
             return result;
           }
@@ -1087,6 +1071,7 @@ const PriceEngine = {
       } catch(e) { console.warn(`Polygon snapshot failed for ${ticker}:`, e.message); }
     }
 
+    console.error(`All price sources failed for ${ticker}`);
     return null;
   },
 
@@ -1398,44 +1383,55 @@ function calcStatsFromCloses(closes, dates) {
 }
 
 // ============================================================
-// FINNHUB — NEWS & PRICE STORY
+// YAHOO FINANCE — NEWS
 // ============================================================
+async function getStockNews(ticker) {
+  try {
+    const url = `https://${YAHOO_HOST}/api/news/list?snippetCount=5&region=US&symbols=${ticker}`;
+    console.log(`Fetching Yahoo news for ${ticker}...`);
+    const resp = await fetch(url, { method: 'GET', headers: YAHOO_HEADERS() });
+    const data = await resp.json();
+    const items = data?.data?.main?.stream || data?.items || data?.news || data?.result || [];
+    return items.slice(0,5).map(item => ({
+      headline: item?.content?.title || item?.title || item?.headline || '',
+      summary:  item?.content?.summary || item?.summary || '',
+      url:      item?.content?.canonicalUrl?.url || item?.url || '',
+      datetime: item?.content?.pubDate || item?.datetime || new Date().toISOString()
+    })).filter(n => n.headline.length > 0);
+  } catch(e) {
+    console.warn(`Yahoo news failed for ${ticker}:`, e.message);
+    return [];
+  }
+}
+
+// compat shims — existing callers use these names
 async function fetchFinnhubNews(ticker) {
   if (newsCache[ticker]) return newsCache[ticker];
+  const items = await getStockNews(ticker);
+  const headlines = items.map(n => n.headline).filter(Boolean);
+  if (headlines.length) newsCache[ticker] = headlines;
+  return headlines.length ? headlines : null;
+}
+async function getNews(ticker) { return getStockNews(ticker); }
+
+// ============================================================
+// YAHOO FINANCE — EARNINGS CHECK
+// ============================================================
+async function getEarningsDate(ticker) {
   try {
-    const r = await fetch(`https://${YAHOO_HOST}/api/news/list?snippetCount=5&region=US&symbols=${ticker}`, {
-      headers: { 'x-rapidapi-host': YAHOO_HOST, 'x-rapidapi-key': getYahooKey() }
-    });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const j = await r.json();
-    const items = j?.data?.main?.stream || j?.items || j?.news || [];
-    const articles = items.slice(0,5).map(i => i?.content?.title || i?.title || '').filter(Boolean);
-    if (articles.length) { newsCache[ticker] = articles; return articles; }
-  } catch(e) { console.warn(`Yahoo news failed for ${ticker}:`, e.message); }
-  // Finnhub fallback for news
-  try {
-    const key = getFinnhubKey();
-    if (key) {
-      const to = new Date().toISOString().split('T')[0];
-      const from = new Date(Date.now()-30*86400000).toISOString().split('T')[0];
-      const res = await fetch(`https://finnhub.io/api/v1/company-news?symbol=${ticker}&from=${from}&to=${to}&token=${key}`);
-      if (res.ok) {
-        const json = await res.json();
-        const articles = Array.isArray(json) ? json.slice(0,5).map(a=>a.headline).filter(Boolean) : [];
-        if (articles.length) { newsCache[ticker] = articles; return articles; }
-      }
+    const url = `https://${YAHOO_HOST}/api/stock/get-earnings?symbol=${ticker}&region=US`;
+    const resp = await fetch(url, { method: 'GET', headers: YAHOO_HEADERS() });
+    const data = await resp.json();
+    const raw = data?.earningsDate?.[0] || data?.calendarEvents?.earnings?.earningsDate?.[0]?.raw || null;
+    if (raw) {
+      const daysUntil = Math.floor((new Date(raw * 1000) - Date.now()) / 86400000);
+      return { date: raw, daysUntil };
     }
   } catch(e) {}
-  return null;
+  return { date: null, daysUntil: 999 };
 }
 
-async function getNews(ticker) {
-  const articles = await fetchFinnhubNews(ticker);
-  if (!articles || !articles.length) return [];
-  return articles.map(headline => ({ headline, summary: '', url: '', datetime: '' }));
-}
-
-// buildPriceStory: uses real Polygon OHLC for price events; Finnhub for news (ticker-filtered)
+// buildPriceStory: uses real Polygon OHLC for price events; Yahoo for news (ticker-filtered)
 async function buildPriceStory(ticker, closes, dates) {
   if (!closes || closes.length < 2) return null;
 
@@ -1513,11 +1509,9 @@ function dismissModal() { document.getElementById('apiModal').style.display = 'n
 function saveApiKey() {
   const key = document.getElementById('apiKeyInput').value.trim();
   const polyKey = document.getElementById('polygonKeyInput').value.trim();
-  const finnKey = document.getElementById('finnhubKeyInput').value.trim();
   const yahooKey = document.getElementById('yahooKeyInput').value.trim();
   if (key) { sessionStorage.setItem('edge_api_key', key); window.ANTHROPIC_API_KEY = key; }
   if (polyKey) { sessionStorage.setItem('edge_polygon_key', polyKey); window.POLYGON_API_KEY = polyKey; }
-  if (finnKey) { sessionStorage.setItem('edge_finnhub_key', finnKey); window.FINNHUB_API_KEY = finnKey; }
   if (yahooKey) { sessionStorage.setItem('yahooFinanceKey', yahooKey); window.YAHOO_FINANCE_KEY = yahooKey; }
   if (key) dismissModal();
 }
@@ -2413,14 +2407,10 @@ async function runScreener() {
 
         // Check earnings (skip if within 7 days)
         let earningsOk = true;
-        if (getFinnhubKey()) {
-          try {
-            const today = new Date().toISOString().split('T')[0];
-            const future = new Date(Date.now()+7*86400000).toISOString().split('T')[0];
-            const er = await fetch(`https://finnhub.io/api/v1/calendar/earnings?from=${today}&to=${future}&token=${getFinnhubKey()}`);
-            if (er.ok) { const ej = await er.json(); if ((ej.earningsCalendar||[]).find(e=>e.symbol===base.ticker)) earningsOk = false; }
-          } catch(e) {}
-        }
+        try {
+          const ed = await getEarningsDate(base.ticker);
+          if (ed.daysUntil >= 0 && ed.daysUntil <= 7) earningsOk = false;
+        } catch(e) {}
 
         // Fetch live price via PriceEngine (Yahoo) to patch OHLC last bar before scoring
         let liveBarPrice = null;
@@ -2885,22 +2875,19 @@ function updateSmartMoneyStrip() {
 async function refreshPremarketData() {
   document.getElementById('pmDate').textContent = new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
 
-  // Earnings from Finnhub
+  // Earnings from Yahoo Finance
   try {
-    const finnKey = getFinnhubKey();
-    const today = new Date().toISOString().split('T')[0];
-    if (finnKey) {
-      const res = await fetch(`https://finnhub.io/api/v1/calendar/earnings?from=${today}&to=${today}&token=${finnKey}`);
-      const json = await res.json();
-      const earns = (json.earningsCalendar || []).slice(0, 8);
-      document.getElementById('pmEarningsCount').textContent = earns.length || '—';
-      document.getElementById('pmEarningsList').innerHTML = earns.length
-        ? earns.map(e => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px"><span class="mono" style="color:var(--teal)">${e.symbol}</span><span style="color:var(--text2)">${e.epsEstimate ? 'EPS est: $'+e.epsEstimate : 'Reporting'}</span></div>`).join('')
-        : '<div style="color:var(--text3);font-size:12px">No major earnings today</div>';
-    } else {
-      document.getElementById('pmEarningsList').innerHTML = '<div style="color:var(--text3);font-size:12px">Finnhub key required</div>';
+    const watchTickers = ['NVDA','AMD','AAPL','MSFT','META','GOOGL','AMZN','TSLA'];
+    const soon = [];
+    for (const t of watchTickers) {
+      const ed = await getEarningsDate(t);
+      if (ed.daysUntil >= 0 && ed.daysUntil <= 14) soon.push({ symbol: t, daysUntil: ed.daysUntil });
     }
-  } catch(e) { document.getElementById('pmEarningsList').innerHTML = '<div style="color:var(--text3);font-size:12px">Finnhub key required</div>'; }
+    document.getElementById('pmEarningsCount').textContent = soon.length || '—';
+    document.getElementById('pmEarningsList').innerHTML = soon.length
+      ? soon.map(e => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px"><span class="mono" style="color:var(--teal)">${e.symbol}</span><span style="color:var(--text2)">In ${e.daysUntil}d</span></div>`).join('')
+      : '<div style="color:var(--text3);font-size:12px">No major earnings in next 14 days</div>';
+  } catch(e) { document.getElementById('pmEarningsList').innerHTML = '<div style="color:var(--text3);font-size:12px">Earnings data unavailable</div>'; }
 
   // Pre-market gaps from Polygon
   try {
@@ -3028,8 +3015,6 @@ document.addEventListener('DOMContentLoaded', () => {
   if (stored) window.ANTHROPIC_API_KEY = stored;
   const polyStored = sessionStorage.getItem('edge_polygon_key');
   if (polyStored) window.POLYGON_API_KEY = polyStored;
-  const finnStored = sessionStorage.getItem('edge_finnhub_key');
-  if (finnStored) window.FINNHUB_API_KEY = finnStored;
   // Yahoo Finance key — default pre-filled, overridden if user entered one
   const yahooStored = sessionStorage.getItem('yahooFinanceKey');
   if (yahooStored) window.YAHOO_FINANCE_KEY = yahooStored;
@@ -3888,16 +3873,12 @@ async function pt2RunScan() {
           if (nl) newsHeadlines = nl.slice(0,5);
         } catch(e2) {}
 
-        // Earnings check via Finnhub (still used for earnings calendar)
+        // Earnings check via Yahoo Finance
         let earningsWarning = 'No earnings within 5 days';
-        if (getFinnhubKey()) {
-          try {
-            const eFrom   = new Date().toISOString().split('T')[0];
-            const eFuture = new Date(Date.now()+5*86400000).toISOString().split('T')[0];
-            const eResp = await fetch(`https://finnhub.io/api/v1/calendar/earnings?from=${eFrom}&to=${eFuture}&token=${getFinnhubKey()}`);
-            if (eResp.ok) { const ej = await eResp.json(); if ((ej.earningsCalendar||[]).find(e=>e.symbol===ticker)) earningsWarning = `⚠ EARNINGS WITHIN 5 DAYS`; }
-          } catch(e2) {}
-        }
+        try {
+          const ed = await getEarningsDate(ticker);
+          if (ed.daysUntil >= 0 && ed.daysUntil <= 5) earningsWarning = `⚠ EARNINGS WITHIN 5 DAYS`;
+        } catch(e2) {}
 
         if (earningsWarning.includes('EARNINGS')) {
           pt2AddLog(`⏭ ${ticker} — SKIP: ${earningsWarning}`, 'warn'); skipped++;
