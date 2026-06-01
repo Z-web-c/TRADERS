@@ -332,6 +332,7 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
     <button class="tab-btn" onclick="switchTab('coach',this)">🧠 TRADE COACH</button>
     <button class="tab-btn" onclick="switchTab('paper',this)">📋 PAPER TRADING</button>
     <button class="tab-btn" onclick="switchTab('autotrader',this)">🤖 AUTO TRADER</button>
+    <button class="tab-btn" onclick="switchTab('papertrader',this)">📊 PAPER TRADER</button>
   </div>
 </div>
 
@@ -975,6 +976,104 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
   </div>
 </div>
 
+<!-- ============ PAPER TRADER TAB ============ -->
+<div id="tab-papertrader" class="tab-panel">
+  <!-- Sub-tab nav -->
+  <div style="display:flex;gap:4px;margin-bottom:20px;background:var(--bg3);border:1px solid var(--border2);border-radius:6px;padding:4px;width:fit-content">
+    <button class="pt-sub-btn tab-btn active" data-sub="portfolio" style="border-bottom:none;padding:8px 16px;font-size:11px" onclick="ptSwitchSub('portfolio')">PORTFOLIO</button>
+    <button class="pt-sub-btn tab-btn" data-sub="positions" style="border-bottom:none;padding:8px 16px;font-size:11px" onclick="ptSwitchSub('positions')">POSITIONS</button>
+    <button class="pt-sub-btn tab-btn" data-sub="log" style="border-bottom:none;padding:8px 16px;font-size:11px" onclick="ptSwitchSub('log')">TRADE LOG</button>
+    <button class="pt-sub-btn tab-btn" data-sub="brain" style="border-bottom:none;padding:8px 16px;font-size:11px" onclick="ptSwitchSub('brain')">AI BRAIN</button>
+  </div>
+
+  <!-- PORTFOLIO sub-tab -->
+  <div id="pt-sub-portfolio" class="pt-sub-panel">
+    <div class="grid3" style="margin-bottom:16px">
+      <div class="stat-card"><div class="stat-label">TOTAL VALUE</div><div class="stat-value mono" id="ptCardTotalValue">$100,000.00</div></div>
+      <div class="stat-card"><div class="stat-label">CASH AVAIL</div><div class="stat-value mono" id="ptCardCash">$100,000.00</div></div>
+      <div class="stat-card"><div class="stat-label">INVESTED</div><div class="stat-value mono" id="ptCardInvested">$0.00</div></div>
+    </div>
+    <div class="grid3" style="margin-bottom:20px">
+      <div class="stat-card"><div class="stat-label">TOTAL P&L</div><div class="stat-value mono" id="ptCardPnl">$0.00</div></div>
+      <div class="stat-card"><div class="stat-label">RETURN %</div><div class="stat-value mono" id="ptCardReturn">0.00%</div></div>
+      <div class="stat-card"><div class="stat-label">WIN RATE</div><div class="stat-value mono" id="ptCardWinRate">—</div></div>
+    </div>
+    <div class="panel" style="margin-bottom:16px">
+      <div class="panel-title">EQUITY CURVE</div>
+      <div style="height:280px;position:relative"><canvas id="ptEquityChart"></canvas></div>
+    </div>
+    <div class="panel" style="margin-bottom:16px">
+      <div class="panel-title">PERFORMANCE STATS</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;font-size:12px;font-family:Space Mono,monospace">
+        <div><div style="color:var(--text3);font-size:10px;margin-bottom:4px">BEST TRADE</div><div id="ptStatBest" style="color:var(--teal)">—</div></div>
+        <div><div style="color:var(--text3);font-size:10px;margin-bottom:4px">WORST TRADE</div><div id="ptStatWorst" style="color:var(--red)">—</div></div>
+        <div><div style="color:var(--text3);font-size:10px;margin-bottom:4px">LARGEST POSITION</div><div id="ptStatLargest">—</div></div>
+        <div><div style="color:var(--text3);font-size:10px;margin-bottom:4px">TOTAL TRADES</div><div id="ptStatTrades">0</div></div>
+        <div><div style="color:var(--text3);font-size:10px;margin-bottom:4px">AVG HOLD (DAYS)</div><div id="ptStatAvgDays">—</div></div>
+        <div><div style="color:var(--text3);font-size:10px;margin-bottom:4px">AVG R:R</div><div id="ptStatAvgRR">—</div></div>
+      </div>
+    </div>
+    <button class="btn btn-danger" onclick="ptResetAccount()">⚠ RESET ACCOUNT</button>
+  </div>
+
+  <!-- POSITIONS sub-tab -->
+  <div id="pt-sub-positions" class="pt-sub-panel" style="display:none">
+    <div id="ptPositionsContainer">
+      <div style="text-align:center;padding:60px;color:var(--text3);font-family:Space Mono,monospace;font-size:13px">No open positions</div>
+    </div>
+  </div>
+
+  <!-- TRADE LOG sub-tab -->
+  <div id="pt-sub-log" class="pt-sub-panel" style="display:none">
+    <div id="ptTradeLogContainer">
+      <div style="text-align:center;padding:40px;color:var(--text3);font-family:Space Mono,monospace;font-size:13px">No closed trades yet</div>
+    </div>
+  </div>
+
+  <!-- AI BRAIN sub-tab -->
+  <div id="pt-sub-brain" class="pt-sub-panel" style="display:none">
+    <div class="panel" style="margin-bottom:16px">
+      <div class="panel-title">AI CONTROLS</div>
+      <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-bottom:16px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:11px;color:var(--text2);font-weight:700">AUTO TRADER</span>
+          <div id="ptAutoToggle" style="width:40px;height:20px;border-radius:10px;background:var(--border2);cursor:pointer;position:relative;transition:background 0.2s" onclick="
+            _ptAutoEnabled = !_ptAutoEnabled;
+            this.style.background = _ptAutoEnabled ? 'var(--teal)' : 'var(--border2)';
+            this.querySelector('div').style.left = _ptAutoEnabled ? '22px' : '2px';
+            ptAddLog('Auto trader ' + (_ptAutoEnabled ? 'ENABLED' : 'DISABLED'), 'info');
+          "><div style="position:absolute;width:16px;height:16px;border-radius:50%;background:white;top:2px;left:2px;transition:left 0.2s"></div></div>
+        </div>
+        <div>
+          <label class="label" style="margin-bottom:2px">MAX POSITIONS</label>
+          <input type="number" id="ptMaxPositions" class="input" value="5" min="1" max="20" style="width:80px;padding:6px 10px">
+        </div>
+        <div>
+          <label class="label" style="margin-bottom:2px">RISK PER TRADE (%)</label>
+          <input type="number" id="ptRiskPct" class="input" value="2" min="0.5" max="10" step="0.5" style="width:90px;padding:6px 10px">
+        </div>
+        <div>
+          <label class="label" style="margin-bottom:2px">MIN CONFIDENCE (%)</label>
+          <input type="number" id="ptMinConf" class="input" value="65" min="50" max="95" style="width:90px;padding:6px 10px">
+        </div>
+        <div>
+          <label class="label" style="margin-bottom:2px">MAX HOLD (DAYS)</label>
+          <input type="number" id="ptMaxHoldDays" class="input" value="10" min="1" max="60" style="width:90px;padding:6px 10px">
+        </div>
+      </div>
+      <div style="display:flex;gap:10px">
+        <button id="ptScanBtn" class="btn btn-primary" onclick="ptRunAiScan()">▶ RUN AI SCAN NOW</button>
+        <button class="btn btn-ghost" onclick="ptUpdatePositions()">⟳ UPDATE POSITIONS</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">AI DECISION LOG</div>
+      <div id="ptDecisionLog" style="height:400px;overflow-y:auto;font-size:11px;font-family:Space Mono,monospace;padding:8px;background:var(--bg);border-radius:4px;border:1px solid var(--border)"></div>
+    </div>
+  </div>
+</div>
+<!-- /PAPER TRADER TAB -->
+
 </div><!-- /main -->
 
 <script>
@@ -1386,6 +1485,7 @@ function switchTab(id, el) {
   if (id === 'premarket' && !window._pmLoaded) { window._pmLoaded = true; refreshPremarketData(); }
   if (id === 'paper') { renderPtPositions(); renderPtLog(); if (getAlpacaKey()) loadAlpacaAccount(); }
   if (id === 'autotrader') { if (getAlpacaKey()) loadAlpacaAccount(); generateAiAccuracyReport(); }
+  if (id === 'papertrader') { ptRenderPortfolio(); ptRenderPositions(); }
   if (id === 'quant') generateAiAccuracyReport();
 }
 
@@ -3433,6 +3533,868 @@ function generateAiAccuracyReport() {
   const alpacaSecretStored = sessionStorage.getItem('edge_alpaca_secret');
   if (alpacaSecretStored) window.ALPACA_SECRET = alpacaSecretStored;
 })();
+
+// ============================================================
+// PAPER TRADER — STATE & STORAGE
+// ============================================================
+
+function ptGetAccount() {
+  try {
+    const raw = localStorage.getItem('edgeos_paper_account');
+    if (raw) return JSON.parse(raw);
+  } catch(e) {}
+  return { cash: 100000, startingCash: 100000, createdAt: new Date().toISOString() };
+}
+
+function ptSaveAccount(acct) {
+  try { localStorage.setItem('edgeos_paper_account', JSON.stringify(acct)); } catch(e) {}
+}
+
+function ptxGetTrades() {
+  try {
+    const raw = localStorage.getItem('edgeos_paper_trades');
+    if (raw) return JSON.parse(raw);
+  } catch(e) {}
+  return [];
+}
+
+function ptxSaveTrades(trades) {
+  try { localStorage.setItem('edgeos_paper_trades', JSON.stringify(trades)); } catch(e) {}
+}
+
+function ptGetEquityCurve() {
+  try {
+    const raw = localStorage.getItem('edgeos_equity_curve');
+    if (raw) return JSON.parse(raw);
+  } catch(e) {}
+  return [{ date: new Date().toISOString().slice(0,10), value: 100000 }];
+}
+
+function ptSaveEquityCurve(curve) {
+  try { localStorage.setItem('edgeos_equity_curve', JSON.stringify(curve)); } catch(e) {}
+}
+
+function ptGetAiLog() {
+  try {
+    const raw = localStorage.getItem('edgeos_ai_log');
+    if (raw) return JSON.parse(raw);
+  } catch(e) {}
+  return [];
+}
+
+function ptAddLog(msg, type='info') {
+  try {
+    const logs = ptGetAiLog();
+    const entry = { ts: new Date().toISOString(), msg, type };
+    logs.unshift(entry);
+    if (logs.length > 200) logs.length = 200;
+    localStorage.setItem('edgeos_ai_log', JSON.stringify(logs));
+    const feed = document.getElementById('ptDecisionLog');
+    if (feed) {
+      const colorMap = { buy:'var(--teal)', sell:'var(--red)', scan:'var(--blue)', warn:'var(--yellow)', info:'var(--text3)' };
+      const color = colorMap[type] || 'var(--text3)';
+      const el = document.createElement('div');
+      el.style.cssText = `font-size:11px;font-family:'Space Mono',monospace;padding:4px 0;border-bottom:1px solid var(--border);color:${color}`;
+      el.textContent = `[${entry.ts.slice(11,19)}] ${msg}`;
+      feed.insertBefore(el, feed.firstChild);
+      while (feed.children.length > 200) feed.removeChild(feed.lastChild);
+    }
+  } catch(e) {}
+}
+
+function ptInit() {
+  if (!localStorage.getItem('edgeos_paper_account')) {
+    ptSaveAccount({ cash: 100000, startingCash: 100000, createdAt: new Date().toISOString() });
+  }
+  if (!localStorage.getItem('edgeos_equity_curve')) {
+    ptSaveEquityCurve([{ date: new Date().toISOString().slice(0,10), value: 100000 }]);
+  }
+  // Render AI log feed on init
+  const feed = document.getElementById('ptDecisionLog');
+  if (feed) {
+    feed.innerHTML = '';
+    const logs = ptGetAiLog();
+    const colorMap = { buy:'var(--teal)', sell:'var(--red)', scan:'var(--blue)', warn:'var(--yellow)', info:'var(--text3)' };
+    logs.forEach(entry => {
+      const color = colorMap[entry.type] || 'var(--text3)';
+      const el = document.createElement('div');
+      el.style.cssText = `font-size:11px;font-family:'Space Mono',monospace;padding:4px 0;border-bottom:1px solid var(--border);color:${color}`;
+      el.textContent = `[${(entry.ts||'').slice(11,19)}] ${entry.msg}`;
+      feed.appendChild(el);
+    });
+  }
+}
+
+// ============================================================
+// PORTFOLIO SUB-TAB
+// ============================================================
+
+function ptRenderPortfolio() {
+  const acct = ptGetAccount();
+  const trades = ptxGetTrades();
+  const open = trades.filter(t => t.status === 'OPEN');
+  const closed = trades.filter(t => t.status === 'CLOSED');
+
+  // Calculate total invested (open positions)
+  let invested = 0;
+  open.forEach(t => { invested += (t.shares || 0) * (t.buyPrice || 0); });
+
+  // Use last equity curve point as total value
+  const curve = ptGetEquityCurve();
+  const totalValue = curve.length ? curve[curve.length-1].value : acct.cash;
+  const totalPnl = totalValue - acct.startingCash;
+  const returnPct = ((totalValue - acct.startingCash) / acct.startingCash) * 100;
+
+  // Win rate
+  let wins = 0;
+  closed.forEach(t => { if ((t.realized_pnl || 0) > 0) wins++; });
+  const winRate = closed.length ? ((wins / closed.length) * 100).toFixed(0) + '%' : '—';
+
+  function setCard(id, val) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  }
+
+  setCard('ptCardTotalValue', '$' + totalValue.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}));
+  setCard('ptCardCash', '$' + acct.cash.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}));
+  setCard('ptCardInvested', '$' + invested.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}));
+  setCard('ptCardPnl', (totalPnl >= 0 ? '+' : '') + '$' + totalPnl.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}));
+  setCard('ptCardReturn', (returnPct >= 0 ? '+' : '') + returnPct.toFixed(2) + '%');
+  setCard('ptCardWinRate', winRate);
+
+  // Color P&L
+  const pnlEl = document.getElementById('ptCardPnl');
+  if (pnlEl) pnlEl.style.color = totalPnl >= 0 ? 'var(--teal)' : 'var(--red)';
+  const retEl = document.getElementById('ptCardReturn');
+  if (retEl) retEl.style.color = returnPct >= 0 ? 'var(--teal)' : 'var(--red)';
+
+  // Performance stats
+  let bestPnl = -Infinity, worstPnl = Infinity, largestPos = 0;
+  let totalRR = 0, rrCount = 0, totalDays = 0, daysCount = 0;
+  closed.forEach(t => {
+    const pnl = t.realized_pnl || 0;
+    if (pnl > bestPnl) bestPnl = pnl;
+    if (pnl < worstPnl) worstPnl = pnl;
+    if ((t.rr || 0) !== 0) { totalRR += t.rr; rrCount++; }
+    if ((t.daysHeld || 0) > 0) { totalDays += t.daysHeld; daysCount++; }
+  });
+  open.forEach(t => {
+    const mv = (t.shares || 0) * (t.buyPrice || 0);
+    if (mv > largestPos) largestPos = mv;
+  });
+
+  setCard('ptStatBest', bestPnl !== -Infinity ? '$' + bestPnl.toFixed(2) : '—');
+  setCard('ptStatWorst', worstPnl !== Infinity ? '$' + worstPnl.toFixed(2) : '—');
+  setCard('ptStatLargest', '$' + largestPos.toFixed(2));
+  setCard('ptStatTrades', closed.length);
+  setCard('ptStatAvgDays', daysCount ? (totalDays/daysCount).toFixed(1) : '—');
+  setCard('ptStatAvgRR', rrCount ? (totalRR/rrCount).toFixed(2) : '—');
+
+  ptRenderEquityChart();
+}
+
+let ptEquityChartInstance = null;
+function ptRenderEquityChart() {
+  const curve = ptGetEquityCurve();
+  const ctx = document.getElementById('ptEquityChart');
+  if (!ctx) return;
+  if (ptEquityChartInstance) { try { ptEquityChartInstance.destroy(); } catch(e) {} ptEquityChartInstance = null; }
+  const lastVal = curve.length ? curve[curve.length-1].value : 100000;
+  const lineColor = lastVal >= 100000 ? '#00e5b0' : '#ff3d5a';
+  try {
+    ptEquityChartInstance = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: curve.map(p => p.date),
+        datasets: [{
+          label: 'Portfolio Value',
+          data: curve.map(p => p.value),
+          borderColor: lineColor,
+          backgroundColor: lineColor + '18',
+          fill: true,
+          tension: 0.3,
+          pointRadius: curve.length > 30 ? 0 : 3,
+          borderWidth: 2
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: '#4a5568', font: { size: 10 } }, grid: { color: '#1e2d3d' } },
+          y: { ticks: { color: '#4a5568', font: { size: 10 }, callback: v => '$' + v.toLocaleString() }, grid: { color: '#1e2d3d' } }
+        }
+      }
+    });
+  } catch(e) {}
+}
+
+function ptResetAccount() {
+  if (!confirm('RESET paper trading account? This will erase all trades, positions, and history. Cannot be undone.')) return;
+  localStorage.removeItem('edgeos_paper_account');
+  localStorage.removeItem('edgeos_paper_trades');
+  localStorage.removeItem('edgeos_equity_curve');
+  localStorage.removeItem('edgeos_ai_log');
+  localStorage.removeItem('edgeos_learning_log');
+  ptInit();
+  ptRenderPortfolio();
+  ptRenderPositions();
+  ptRenderTradeLog();
+  showToast('Paper account reset to $100,000', 'success');
+}
+
+// ============================================================
+// POSITIONS SUB-TAB
+// ============================================================
+
+async function ptGetCurrentPrice(ticker) {
+  const key = getPolygonKey();
+  if (!key) throw new Error('No Polygon key');
+  try {
+    const r = await fetch(`https://api.polygon.io/v2/last/trade/${ticker}?apiKey=${key}`);
+    const j = await r.json();
+    if (j.results && j.results.p) return j.results.p;
+  } catch(e) {}
+  try {
+    const r = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${ticker}?apiKey=${key}`);
+    const j = await r.json();
+    if (j.ticker && j.ticker.day && j.ticker.day.c) return j.ticker.day.c;
+    if (j.ticker && j.ticker.prevDay && j.ticker.prevDay.c) return j.ticker.prevDay.c;
+  } catch(e) {}
+  throw new Error('Could not fetch price for ' + ticker);
+}
+
+async function ptRenderPositions() {
+  const trades = ptxGetTrades();
+  const open = trades.filter(t => t.status === 'OPEN');
+  const container = document.getElementById('ptPositionsContainer');
+  if (!container) return;
+  if (!open.length) {
+    container.innerHTML = '<div style="text-align:center;padding:60px;color:var(--text3);font-family:Space Mono,monospace;font-size:13px">No open positions</div>';
+    return;
+  }
+  container.innerHTML = '<div style="color:var(--text3);font-size:11px;padding:8px 0">Loading prices...</div>';
+  const cards = await Promise.all(open.map(async t => {
+    let currentPrice = t.buyPrice;
+    try { currentPrice = await ptGetCurrentPrice(t.ticker); } catch(e) {}
+    const cost = (t.shares || 0) * (t.buyPrice || 0);
+    const marketVal = (t.shares || 0) * currentPrice;
+    const unrealPnl = marketVal - cost;
+    const unrealPct = cost ? ((unrealPnl / cost) * 100) : 0;
+    const daysHeld = t.buyDate ? Math.floor((Date.now() - new Date(t.buyDate).getTime()) / 86400000) : 0;
+    const pnlColor = unrealPnl >= 0 ? 'var(--teal)' : 'var(--red)';
+    return `<div style="background:#0d1520;border:1px solid #1e304a;border-radius:8px;padding:16px;margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px">
+        <div>
+          <span style="font-family:Space Mono,monospace;font-size:18px;font-weight:700;color:var(--teal)">${t.ticker}</span>
+          <span style="font-size:10px;color:var(--text3);margin-left:8px">${t.shares} shares</span>
+        </div>
+        <span style="font-family:Space Mono,monospace;font-size:16px;font-weight:700;color:${pnlColor}">${unrealPnl >= 0 ? '+' : ''}$${unrealPnl.toFixed(2)} (${unrealPct >= 0 ? '+' : ''}${unrealPct.toFixed(2)}%)</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px;font-size:11px;font-family:Space Mono,monospace">
+        <div><div style="color:var(--text3)">BUY PRICE</div><div>$${(t.buyPrice||0).toFixed(2)}</div></div>
+        <div><div style="color:var(--text3)">CURRENT</div><div>$${currentPrice.toFixed(2)}</div></div>
+        <div><div style="color:var(--text3)">COST BASIS</div><div>$${cost.toFixed(2)}</div></div>
+        <div><div style="color:var(--text3)">MKT VALUE</div><div>$${marketVal.toFixed(2)}</div></div>
+        <div><div style="color:var(--text3)">STOP</div><div style="color:var(--red)">$${(t.stopLoss||0).toFixed(2)}</div></div>
+        <div><div style="color:var(--text3)">TARGET</div><div style="color:var(--teal)">$${(t.target||0).toFixed(2)}</div></div>
+      </div>
+      <div style="font-size:11px;margin-bottom:8px">
+        <span style="color:var(--text3)">PATTERN:</span> <span style="color:var(--yellow)">${t.pattern||'—'}</span>
+        <span style="color:var(--text3);margin-left:12px">CONF:</span> <span>${t.confidence||'—'}%</span>
+        <span style="color:var(--text3);margin-left:12px">DAYS:</span> <span>${daysHeld}</span>
+        <span style="color:var(--text3);margin-left:12px">STATUS:</span> <span>${t.aiStatus||'HOLDING'}</span>
+      </div>
+      <div style="font-size:10px;color:var(--text2);font-family:Space Mono,monospace;margin-bottom:10px;line-height:1.5">${t.thesis||''}</div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-danger" style="font-size:11px;padding:7px 14px" onclick="ptManualSell('${t.id}')">SELL NOW</button>
+      </div>
+    </div>`;
+  }));
+  container.innerHTML = cards.join('');
+}
+
+async function ptManualSell(tradeId) {
+  const trades = ptxGetTrades();
+  const trade = trades.find(t => t.id === tradeId);
+  if (!trade) { showToast('Trade not found', 'error'); return; }
+  showToast('Fetching price...', 'info');
+  try {
+    const price = await ptGetCurrentPrice(trade.ticker);
+    await ptExecuteSell(trade, price, 'Manual sell by user');
+  } catch(e) {
+    showToast('Could not fetch price: ' + e.message.slice(0,60), 'error');
+  }
+}
+
+// ============================================================
+// TRADE LOG SUB-TAB
+// ============================================================
+
+function ptRenderTradeLog() {
+  const trades = ptxGetTrades();
+  const closed = trades.filter(t => t.status === 'CLOSED');
+  const container = document.getElementById('ptTradeLogContainer');
+  if (!container) return;
+
+  let wins = 0, losses = 0, totalPnl = 0;
+  closed.forEach(t => {
+    const p = t.realized_pnl || 0;
+    totalPnl += p;
+    if (p > 0) wins++; else losses++;
+  });
+  const winRate = closed.length ? ((wins/closed.length)*100).toFixed(0) : 0;
+
+  const summary = `<div style="display:flex;gap:20px;flex-wrap:wrap;margin-bottom:16px;font-family:Space Mono,monospace;font-size:12px">
+    <span>TOTAL: <b>${closed.length}</b></span>
+    <span style="color:var(--teal)">WINS: <b>${wins}</b></span>
+    <span style="color:var(--red)">LOSSES: <b>${losses}</b></span>
+    <span>WIN RATE: <b>${winRate}%</b></span>
+    <span style="${totalPnl>=0?'color:var(--teal)':'color:var(--red)'}">P&L: <b>${totalPnl>=0?'+':''}$${totalPnl.toFixed(2)}</b></span>
+    <button class="btn btn-ghost" style="font-size:10px;padding:5px 12px;margin-left:auto" onclick="ptExportCSV()">EXPORT CSV</button>
+  </div>`;
+
+  if (!closed.length) {
+    container.innerHTML = summary + '<div style="text-align:center;padding:40px;color:var(--text3);font-family:Space Mono,monospace;font-size:13px">No closed trades yet</div>';
+    return;
+  }
+
+  const rows = closed.map((t, i) => {
+    const pnl = t.realized_pnl || 0;
+    const border = pnl > 0 ? '3px solid var(--teal)' : '3px solid var(--red)';
+    const score = t.ai_post_score;
+    const details = score ? `<div style="padding:12px;background:var(--bg);border-top:1px solid var(--border);font-size:11px;font-family:Space Mono,monospace;color:var(--text2)">
+      <b style="color:var(--teal)">AI THESIS:</b> ${t.thesis||'—'}<br>
+      <b style="color:var(--yellow)">POST-TRADE GRADE:</b> ${score.grade||'—'} — ${score.prediction_result||'—'}<br>
+      <b>WHAT WORKED:</b> ${score.what_worked||'—'}<br>
+      <b>WHAT MISSED:</b> ${score.what_missed||'—'}<br>
+      <b>LESSON:</b> ${score.lesson||'—'}
+    </div>` : '';
+    return `<tr style="border-left:${border};cursor:pointer" onclick="this.nextElementSibling && (this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'':'none')">
+      <td>${i+1}</td>
+      <td><b>${t.ticker}</b></td>
+      <td>${t.shares}</td>
+      <td>$${(t.buyPrice||0).toFixed(2)}</td>
+      <td>${(t.buyDate||'').slice(0,10)}</td>
+      <td>$${(t.sellPrice||0).toFixed(2)}</td>
+      <td>${(t.sellDate||'').slice(0,10)}</td>
+      <td>${t.daysHeld||0}</td>
+      <td style="${pnl>=0?'color:var(--teal)':'color:var(--red)'}">${pnl>=0?'+':''}$${pnl.toFixed(2)}</td>
+      <td style="${pnl>=0?'color:var(--teal)':'color:var(--red)'}">${pnl>=0?'+':''}${(t.pnlPct||0).toFixed(2)}%</td>
+      <td>${(t.rr||0).toFixed(2)}</td>
+      <td>${t.pattern||'—'}</td>
+      <td>${t.confidence||'—'}%</td>
+      <td style="${pnl>0?'color:var(--teal)':'color:var(--red)'}">${pnl>0?'WIN':'LOSS'}</td>
+    </tr><tr style="display:none"><td colspan="14" style="padding:0">${details}</td></tr>`;
+  }).join('');
+
+  container.innerHTML = summary + `<div class="table-wrap"><table>
+    <thead><tr>
+      <th>#</th><th>TICKER</th><th>SHARES</th><th>BUY</th><th>BUY DATE</th><th>SELL</th><th>SELL DATE</th>
+      <th>DAYS</th><th>P&L($)</th><th>P&L(%)</th><th>R:R</th><th>PATTERN</th><th>CONF</th><th>RESULT</th>
+    </tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>`;
+}
+
+function ptExportCSV() {
+  const trades = ptxGetTrades();
+  const closed = trades.filter(t => t.status === 'CLOSED');
+  if (!closed.length) { showToast('No closed trades to export', 'info'); return; }
+  const headers = ['#','TICKER','SHARES','BUY_PRICE','BUY_DATE','SELL_PRICE','SELL_DATE','DAYS_HELD','PNL_USD','PNL_PCT','RR','PATTERN','AI_CONF','RESULT'];
+  const rows = closed.map((t,i) => {
+    const pnl = t.realized_pnl || 0;
+    return [i+1, t.ticker, t.shares, (t.buyPrice||0).toFixed(2), (t.buyDate||'').slice(0,10),
+      (t.sellPrice||0).toFixed(2), (t.sellDate||'').slice(0,10), t.daysHeld||0,
+      pnl.toFixed(2), (t.pnlPct||0).toFixed(2), (t.rr||0).toFixed(2),
+      t.pattern||'', t.confidence||'', pnl>0?'WIN':'LOSS'].join(',');
+  });
+  const csv = [headers.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'paper_trades.csv'; a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ============================================================
+// MATH HELPERS
+// ============================================================
+
+function ptCalcEMA(data, period) {
+  const k = 2/(period+1);
+  const result = [data[0]];
+  for (let i = 1; i < data.length; i++) result.push(data[i]*k + result[i-1]*(1-k));
+  return result;
+}
+
+function ptCalcRSI(closes, period=14) {
+  if (closes.length < period+1) return 50;
+  let gains=0, losses=0;
+  for (let i=1; i<=period; i++) { const d=closes[i]-closes[i-1]; if(d>0) gains+=d; else losses-=d; }
+  let ag=gains/period, al=losses/period;
+  for (let i=period+1; i<closes.length; i++) {
+    const d=closes[i]-closes[i-1];
+    ag=(ag*(period-1)+(d>0?d:0))/period;
+    al=(al*(period-1)+(d<0?-d:0))/period;
+  }
+  return al===0 ? 100 : 100-(100/(1+ag/al));
+}
+
+// ============================================================
+// AI BRAIN — SCAN LOOP
+// ============================================================
+
+let _ptScanRunning = false;
+let _ptAutoEnabled = false;
+
+async function ptRunAiScan() {
+  if (_ptScanRunning) { showToast('Scan already running', 'warning'); return; }
+  _ptScanRunning = true;
+  ptAddLog('Starting AI scan...', 'scan');
+  showToast('AI scan started', 'info');
+
+  const btnEl = document.getElementById('ptScanBtn');
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⟳ SCANNING...'; }
+
+  try {
+    // Step 1: Market status
+    let marketOpen = false;
+    try {
+      const key = getPolygonKey();
+      if (key) {
+        const r = await fetch(`https://api.polygon.io/v1/marketstatus/now?apiKey=${key}`);
+        const j = await r.json();
+        marketOpen = j.market === 'open';
+      }
+    } catch(e) {}
+    ptAddLog(`Market status: ${marketOpen ? 'OPEN' : 'CLOSED'}`, 'scan');
+
+    // Step 2: Candidates
+    const candidates = ["NVDA","AMD","AAPL","TSLA","META","MSFT","GOOGL","AMZN","SPY","QQQ","PLTR","ARM","SMCI","TSM","AVGO"];
+
+    const account = ptGetAccount();
+    const trades = ptxGetTrades();
+    const openTrades = trades.filter(t => t.status === 'OPEN');
+
+    const maxPos = parseInt(document.getElementById('ptMaxPositions')?.value || '5');
+    if (openTrades.length >= maxPos) {
+      ptAddLog(`Max positions (${maxPos}) reached — skipping scan`, 'warn');
+      showToast(`Already at max positions (${maxPos})`, 'warning');
+      _ptScanRunning = false;
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = '▶ RUN AI SCAN NOW'; }
+      return;
+    }
+
+    // Step 3: Analyze each
+    for (const ticker of candidates) {
+      if (!_ptScanRunning) break; // Allow abort
+      try {
+        await ptAnalyzeTicker(ticker, account, openTrades, marketOpen);
+      } catch(e) {
+        ptAddLog(`Error scanning ${ticker}: ${e.message.slice(0,60)}`, 'warn');
+      }
+    }
+
+    ptAddLog('AI scan complete', 'scan');
+    showToast('AI scan complete', 'success');
+  } catch(e) {
+    ptAddLog('Scan error: ' + e.message.slice(0,80), 'warn');
+  }
+
+  _ptScanRunning = false;
+  if (btnEl) { btnEl.disabled = false; btnEl.textContent = '▶ RUN AI SCAN NOW'; }
+}
+
+async function ptAnalyzeTicker(ticker, account, openTrades, marketOpen) {
+  ptAddLog(`Scanning ${ticker}...`, 'scan');
+
+  const key = getPolygonKey();
+  const finnKey = getFinnhubKey();
+  if (!key) { ptAddLog('No Polygon key — cannot scan', 'warn'); return; }
+  if (!sessionStorage.getItem('edge_api_key')) { ptAddLog('No Claude key — cannot run AI', 'warn'); return; }
+
+  // Already have this open?
+  if (openTrades.find(t => t.ticker === ticker)) {
+    ptAddLog(`${ticker}: already open position — skip`, 'info');
+    return;
+  }
+
+  // 3A: OHLC 60 days
+  let bars = [];
+  try {
+    const to = new Date(); const from = new Date(); from.setDate(from.getDate() - 90);
+    const fromStr = from.toISOString().slice(0,10);
+    const toStr = to.toISOString().slice(0,10);
+    const r = await fetch(`https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${fromStr}/${toStr}?adjusted=true&sort=asc&apiKey=${key}`);
+    const j = await r.json();
+    bars = (j.results || []).slice(-60);
+  } catch(e) {
+    ptAddLog(`${ticker}: price fetch failed`, 'warn'); return;
+  }
+
+  if (bars.length < 20) { ptAddLog(`${ticker}: insufficient data (${bars.length} bars)`, 'info'); return; }
+
+  const closes = bars.map(b => b.c);
+  const highs = bars.map(b => b.h);
+  const lows = bars.map(b => b.l);
+  const vols = bars.map(b => b.v);
+  const latestClose = closes[closes.length-1];
+
+  // 3B: News
+  let newsHeadlines = [];
+  if (finnKey) {
+    try {
+      const from7 = new Date(); from7.setDate(from7.getDate()-7);
+      const r = await fetch(`https://finnhub.io/api/v1/company-news?symbol=${ticker}&from=${from7.toISOString().slice(0,10)}&to=${new Date().toISOString().slice(0,10)}&token=${finnKey}`);
+      const j = await r.json();
+      if (Array.isArray(j)) newsHeadlines = j.slice(0,5).map(n => n.headline);
+    } catch(e) {}
+  }
+
+  // 3C: Earnings check (skip if within 5 days)
+  if (finnKey) {
+    try {
+      const r = await fetch(`https://finnhub.io/api/v1/calendar/earnings?symbol=${ticker}&from=${new Date().toISOString().slice(0,10)}&to=${new Date(Date.now()+7*86400000).toISOString().slice(0,10)}&token=${finnKey}`);
+      const j = await r.json();
+      if (j.earningsCalendar && j.earningsCalendar.length > 0) {
+        ptAddLog(`${ticker}: earnings within 7 days — skip`, 'warn');
+        return;
+      }
+    } catch(e) {}
+  }
+
+  // 3D: Indicators
+  const ema9 = ptCalcEMA(closes, 9);
+  const ema21 = ptCalcEMA(closes, 21);
+  const rsi = ptCalcRSI(closes);
+  const avgVol20 = vols.slice(-20).reduce((a,b)=>a+b,0)/20;
+  const volRatio = vols[vols.length-1] / (avgVol20 || 1);
+  const high52 = Math.max(...highs);
+  const low52 = Math.min(...lows);
+  const pctFrom52High = ((latestClose - high52) / high52) * 100;
+  const pctFrom52Low = ((latestClose - low52) / low52) * 100;
+  const minConf = parseInt(document.getElementById('ptMinConf')?.value || '65');
+  const riskPct = parseFloat(document.getElementById('ptRiskPct')?.value || '2') / 100;
+
+  // 3E: Claude analysis
+  const systemPrompt = `You are an autonomous paper trading AI. Analyze a stock and decide whether to BUY or PASS. You must respond ONLY with valid JSON, no markdown.`;
+  const userMsg = `Ticker: ${ticker}
+Price: $${latestClose.toFixed(2)}
+EMA9: ${ema9[ema9.length-1].toFixed(2)}, EMA21: ${ema21[ema21.length-1].toFixed(2)}
+RSI14: ${rsi.toFixed(1)}
+Volume ratio vs 20d avg: ${volRatio.toFixed(2)}x
+52w High: $${high52.toFixed(2)} (${pctFrom52High.toFixed(1)}% from high)
+52w Low: $${low52.toFixed(2)} (+${pctFrom52Low.toFixed(1)}% from low)
+Recent news: ${newsHeadlines.length ? newsHeadlines.join(' | ') : 'none'}
+
+Respond with JSON:
+{
+  "action": "BUY" or "PASS",
+  "confidence": 0-100,
+  "pattern": "short pattern name",
+  "thesis": "1-2 sentence thesis",
+  "stop_loss_pct": percentage below entry (e.g. 5),
+  "target_pct": percentage above entry (e.g. 15),
+  "risk_reward": numeric ratio
+}`;
+
+  let decision;
+  try {
+    const raw = await callClaude(systemPrompt, userMsg, 500);
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) { ptAddLog(`${ticker}: AI response unparseable`, 'warn'); return; }
+    decision = JSON.parse(jsonMatch[0]);
+  } catch(e) {
+    ptAddLog(`${ticker}: AI parse error — ${e.message.slice(0,50)}`, 'warn'); return;
+  }
+
+  ptAddLog(`${ticker}: AI says ${decision.action} (conf: ${decision.confidence}%)`, decision.action === 'BUY' ? 'buy' : 'info');
+
+  if (decision.action !== 'BUY') return;
+
+  // Step 4: Risk checks
+  const openCount = ptxGetTrades().filter(t=>t.status==='OPEN').length;
+  const maxPos = parseInt(document.getElementById('ptMaxPositions')?.value || '5');
+  if (openCount >= maxPos) { ptAddLog(`${ticker}: max positions — pass`, 'warn'); return; }
+  if (decision.confidence < minConf) { ptAddLog(`${ticker}: conf ${decision.confidence}% < min ${minConf}% — pass`, 'warn'); return; }
+  if (rsi > 80) { ptAddLog(`${ticker}: RSI ${rsi.toFixed(0)} overbought — pass`, 'warn'); return; }
+  if (decision.risk_reward < 1.5) { ptAddLog(`${ticker}: R:R ${decision.risk_reward} < 1.5 — pass`, 'warn'); return; }
+  if (account.cash < 1000) { ptAddLog(`${ticker}: insufficient cash — pass`, 'warn'); return; }
+
+  // Step 5: Execute buy
+  await ptExecuteBuy(decision, ticker, account);
+}
+
+async function ptExecuteBuy(decision, ticker, account) {
+  let price = 0;
+  try { price = await ptGetCurrentPrice(ticker); } catch(e) {
+    ptAddLog(`${ticker}: cannot get live price for buy — skip`, 'warn'); return;
+  }
+
+  const riskPct = parseFloat(document.getElementById('ptRiskPct')?.value || '2') / 100;
+  const riskDollars = account.cash * riskPct;
+  const stopDist = price * (decision.stop_loss_pct || 5) / 100;
+  const shares = Math.max(1, Math.floor(riskDollars / stopDist));
+  const cost = shares * price;
+
+  if (cost > account.cash) {
+    ptAddLog(`${ticker}: cost $${cost.toFixed(0)} > cash $${account.cash.toFixed(0)} — skip`, 'warn'); return;
+  }
+
+  const tradeId = 'pt_' + Date.now() + '_' + ticker;
+  const stopLoss = price * (1 - (decision.stop_loss_pct || 5) / 100);
+  const target = price * (1 + (decision.target_pct || 15) / 100);
+
+  const trade = {
+    id: tradeId,
+    ticker,
+    shares,
+    buyPrice: price,
+    buyDate: new Date().toISOString(),
+    stopLoss,
+    target,
+    pattern: decision.pattern || '',
+    confidence: decision.confidence || 0,
+    thesis: decision.thesis || '',
+    aiStatus: 'HOLDING',
+    status: 'OPEN',
+    ai_checkins: []
+  };
+
+  const trades = ptxGetTrades();
+  trades.push(trade);
+  ptxSaveTrades(trades);
+
+  account.cash -= cost;
+  ptSaveAccount(account);
+
+  // Equity curve point
+  const curve = ptGetEquityCurve();
+  const totalVal = account.cash + trades.filter(t=>t.status==='OPEN').reduce((s,t)=>s+(t.shares*t.buyPrice),0);
+  curve.push({ date: new Date().toISOString().slice(0,10), value: totalVal });
+  ptSaveEquityCurve(curve);
+
+  ptAddLog(`BUY ${ticker}: ${shares}sh @ $${price.toFixed(2)} | stop $${stopLoss.toFixed(2)} | target $${target.toFixed(2)}`, 'buy');
+  showToast(`Bought ${shares} ${ticker} @ $${price.toFixed(2)}`, 'success');
+
+  ptRenderPortfolio();
+  ptRenderPositions();
+}
+
+// ============================================================
+// POSITION MANAGEMENT
+// ============================================================
+
+async function ptUpdatePositions() {
+  const trades = ptxGetTrades();
+  const open = trades.filter(t => t.status === 'OPEN');
+  if (!open.length) { showToast('No open positions', 'info'); return; }
+  showToast('Updating positions...', 'info');
+  ptAddLog('Updating all open positions...', 'scan');
+
+  for (const trade of open) {
+    try {
+      let price;
+      try { price = await ptGetCurrentPrice(trade.ticker); } catch(e) {
+        ptAddLog(`${trade.ticker}: price fetch failed`, 'warn'); continue;
+      }
+
+      const daysHeld = Math.floor((Date.now() - new Date(trade.buyDate).getTime()) / 86400000);
+      const maxHold = parseInt(document.getElementById('ptMaxHoldDays')?.value || '10');
+
+      // Check stop loss
+      if (price <= trade.stopLoss) {
+        ptAddLog(`${trade.ticker}: STOP HIT @ $${price.toFixed(2)}`, 'sell');
+        await ptExecuteSell(trade, price, 'Stop loss triggered');
+        continue;
+      }
+
+      // Check take profit
+      if (price >= trade.target) {
+        ptAddLog(`${trade.ticker}: TARGET HIT @ $${price.toFixed(2)}`, 'sell');
+        await ptExecuteSell(trade, price, 'Take profit target reached');
+        continue;
+      }
+
+      // Check max hold
+      if (daysHeld >= maxHold) {
+        ptAddLog(`${trade.ticker}: MAX HOLD (${daysHeld}d) — flagging`, 'warn');
+        const fresh = ptxGetTrades();
+        const t = fresh.find(x=>x.id===trade.id);
+        if (t) { t.aiStatus = 'MAX HOLD'; ptxSaveTrades(fresh); }
+      }
+
+      // AI daily check-in
+      const today = new Date().toISOString().slice(0,10);
+      const lastCheckin = trade.ai_checkins && trade.ai_checkins.length ? trade.ai_checkins[trade.ai_checkins.length-1].date : '';
+      if (daysHeld >= 1 && lastCheckin !== today) {
+        await ptAiCheckin(trade, price);
+      }
+    } catch(e) {
+      ptAddLog(`Error updating ${trade.ticker}: ${e.message.slice(0,60)}`, 'warn');
+    }
+  }
+
+  ptAddLog('Position update complete', 'scan');
+  showToast('Positions updated', 'success');
+  ptRenderPortfolio();
+  ptRenderPositions();
+}
+
+async function ptAiCheckin(trade, currentPrice) {
+  if (!sessionStorage.getItem('edge_api_key')) return;
+  try {
+    const daysHeld = Math.floor((Date.now() - new Date(trade.buyDate).getTime()) / 86400000);
+    const unrealPnl = (currentPrice - trade.buyPrice) * trade.shares;
+    const system = `You are a position management AI for a paper trading system. Respond ONLY with valid JSON.`;
+    const user = `Position: ${trade.ticker}
+Original thesis: ${trade.thesis}
+Entry: $${trade.buyPrice.toFixed(2)}, Stop: $${trade.stopLoss.toFixed(2)}, Target: $${trade.target.toFixed(2)}
+Current price: $${currentPrice.toFixed(2)} (${unrealPnl>=0?'+':''}$${unrealPnl.toFixed(2)})
+Days held: ${daysHeld}
+
+Respond with JSON: {"status":"HOLD|SELL|TIGHTEN_STOP","action":"HOLD|SELL|TIGHTEN_STOP","new_stop_suggestion":number_or_null,"notes":"brief assessment"}`;
+    const raw = await callClaude(system, user, 300);
+    const match = raw.match(/\{[\s\S]*\}/);
+    if (!match) return;
+    const resp = JSON.parse(match[0]);
+
+    const trades = ptxGetTrades();
+    const t = trades.find(x => x.id === trade.id);
+    if (!t) return;
+
+    const checkin = { date: new Date().toISOString().slice(0,10), price: currentPrice, action: resp.action, notes: resp.notes };
+    if (!t.ai_checkins) t.ai_checkins = [];
+    t.ai_checkins.push(checkin);
+    t.aiStatus = resp.status || 'HOLDING';
+
+    if (resp.action === 'SELL') {
+      ptxSaveTrades(trades);
+      await ptExecuteSell(t, currentPrice, 'AI daily check-in: ' + (resp.notes||'').slice(0,60));
+    } else {
+      if (resp.action === 'TIGHTEN_STOP' && resp.new_stop_suggestion && resp.new_stop_suggestion > t.stopLoss) {
+        t.stopLoss = resp.new_stop_suggestion;
+        ptAddLog(`${trade.ticker}: stop tightened to $${resp.new_stop_suggestion.toFixed(2)}`, 'info');
+      }
+      ptxSaveTrades(trades);
+    }
+    ptAddLog(`${trade.ticker} check-in: ${resp.action} — ${(resp.notes||'').slice(0,60)}`, 'info');
+  } catch(e) {
+    ptAddLog(`${trade.ticker} check-in error: ${e.message.slice(0,50)}`, 'warn');
+  }
+}
+
+// ============================================================
+// SELL EXECUTION
+// ============================================================
+
+async function ptExecuteSell(trade, sellPrice, sellReason) {
+  const trades = ptxGetTrades();
+  const t = trades.find(x => x.id === trade.id);
+  if (!t || t.status === 'CLOSED') return;
+
+  const realized_pnl = (sellPrice - t.buyPrice) * t.shares;
+  const pnlPct = ((sellPrice - t.buyPrice) / t.buyPrice) * 100;
+  const daysHeld = Math.floor((Date.now() - new Date(t.buyDate).getTime()) / 86400000);
+  const risk = (t.buyPrice - t.stopLoss) * t.shares;
+  const rr = risk > 0 ? realized_pnl / risk : 0;
+
+  t.status = 'CLOSED';
+  t.sellPrice = sellPrice;
+  t.sellDate = new Date().toISOString();
+  t.sellReason = sellReason;
+  t.realized_pnl = realized_pnl;
+  t.pnlPct = pnlPct;
+  t.daysHeld = daysHeld;
+  t.rr = rr;
+  ptxSaveTrades(trades);
+
+  // Return cash
+  const acct = ptGetAccount();
+  acct.cash += sellPrice * t.shares;
+  ptSaveAccount(acct);
+
+  // Equity curve
+  const curve = ptGetEquityCurve();
+  const openVal = trades.filter(x=>x.status==='OPEN').reduce((s,x)=>s+(x.shares*x.buyPrice),0);
+  curve.push({ date: new Date().toISOString().slice(0,10), value: acct.cash + openVal });
+  ptSaveEquityCurve(curve);
+
+  ptAddLog(`SELL ${t.ticker}: ${t.shares}sh @ $${sellPrice.toFixed(2)} | P&L: ${realized_pnl>=0?'+':''}$${realized_pnl.toFixed(2)} | ${sellReason}`, 'sell');
+
+  if (realized_pnl >= 0) {
+    showToast(`WIN: +$${realized_pnl.toFixed(2)} on ${t.ticker}`, 'success');
+  } else {
+    showToast(`LOSS: $${realized_pnl.toFixed(2)} on ${t.ticker}`, 'error');
+  }
+
+  // AI post-score
+  ptAiPostScore(t).catch(() => {});
+
+  ptRenderPortfolio();
+  ptRenderPositions();
+  ptRenderTradeLog();
+}
+
+async function ptAiPostScore(trade) {
+  if (!sessionStorage.getItem('edge_api_key')) return;
+  try {
+    const system = `You are a trading performance coach. Respond ONLY with valid JSON.`;
+    const user = `Review this paper trade:
+Ticker: ${trade.ticker}
+Entry: $${trade.buyPrice} | Exit: $${trade.sellPrice}
+Pattern: ${trade.pattern} | Thesis: ${trade.thesis}
+P&L: ${(trade.realized_pnl||0).toFixed(2)} (${(trade.pnlPct||0).toFixed(2)}%) | Days: ${trade.daysHeld} | R:R: ${(trade.rr||0).toFixed(2)}
+Sell reason: ${trade.sellReason}
+
+JSON: {"grade":"A/B/C/D/F","prediction_result":"correct|partial|wrong","what_worked":"text","what_missed":"text","lesson":"text","calibration_note":"text"}`;
+    const raw = await callClaude(system, user, 400);
+    const match = raw.match(/\{[\s\S]*\}/);
+    if (!match) return;
+    const score = JSON.parse(match[0]);
+
+    const trades = ptxGetTrades();
+    const t = trades.find(x => x.id === trade.id);
+    if (t) { t.ai_post_score = score; ptxSaveTrades(trades); }
+
+    // Learning log
+    try {
+      const log = JSON.parse(localStorage.getItem('edgeos_learning_log') || '[]');
+      log.unshift({ date: new Date().toISOString(), ticker: trade.ticker, score });
+      if (log.length > 100) log.length = 100;
+      localStorage.setItem('edgeos_learning_log', JSON.stringify(log));
+    } catch(e) {}
+
+    ptAddLog(`${trade.ticker} post-trade grade: ${score.grade}`, 'info');
+  } catch(e) {
+    ptAddLog(`Post-score error: ${e.message.slice(0,50)}`, 'warn');
+  }
+}
+
+// ============================================================
+// PAPER TRADER — SUB-TAB NAVIGATION
+// ============================================================
+
+function ptSwitchSub(name) {
+  document.querySelectorAll('.pt-sub-panel').forEach(p => p.style.display = 'none');
+  document.querySelectorAll('.pt-sub-btn').forEach(b => b.classList.remove('active'));
+  const panel = document.getElementById('pt-sub-' + name);
+  if (panel) panel.style.display = 'block';
+  const btn = document.querySelector(`.pt-sub-btn[data-sub="${name}"]`);
+  if (btn) btn.classList.add('active');
+
+  if (name === 'portfolio') ptRenderPortfolio();
+  if (name === 'positions') ptRenderPositions();
+  if (name === 'log') ptRenderTradeLog();
+}
+
+// ============================================================
+// INIT
+// ============================================================
+document.addEventListener('DOMContentLoaded', () => {
+  ptInit();
+});
 
 </script>
 </body>
