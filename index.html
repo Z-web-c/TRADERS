@@ -963,81 +963,167 @@ function parseAIJson(text) {
 }
 
 // ── FIX 2 + FIX 3: Unified price fetcher (snapshot → OHLC fallback) ──
-async function fetchCurrentPrice(ticker, polygonKey) {
-  const key = polygonKey || getPolygonKey();
-  if (!key) return null;
+// ══════════════════════════════════════════════════════════════
+// PRICE ENGINE — single source of truth for all stock prices
+// Priority: Finnhub quote (live) → Polygon snapshot → OHLC fallback
+// ══════════════════════════════════════════════════════════════
+const PriceEngine = {
+  cache: {},
+  CACHE_MS: 60000, // 1-minute cache
 
-  // Priority 1 — snapshot
-  try {
-    const r = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${ticker}?apiKey=${key}`);
-    if (r.ok) {
-      const j = await r.json();
-      const snap = j?.ticker;
-      if (snap) {
-        const current   = snap?.day?.c || snap?.prevDay?.c;
-        const prevClose = snap?.prevDay?.c;
-        if (current && current > 0) {
-          const changePct = prevClose && prevClose > 0 ? ((current - prevClose) / prevClose) * 100 : 0;
-          return {
-            price: current, prev_close: prevClose,
-            today_open: snap?.day?.o, today_high: snap?.day?.h,
-            today_low:  snap?.day?.l, today_volume: snap?.day?.v,
-            change_pct: changePct,
-            source: 'snapshot',
-            timestamp: new Date().toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit' }) + ' ET'
-          };
+  async getPrice(ticker) {
+    const cached = this.cache[ticker];
+    if (cached && Date.now() - cached.fetchedAt < this.CACHE_MS) return cached;
+
+    // 1. Finnhub real-time quote (best for free accounts)
+    if (getFinnhubKey()) {
+      try {
+        const r = await fetch(`https://finnhub.io/api/v1/quote?symbol=${ticker}&token=${getFinnhubKey()}`);
+        if (r.ok) {
+          const j = await r.json();
+          if (j.c && j.c > 0) {
+            const result = {
+              ticker, current: j.c, prevClose: j.pc,
+              open: j.o, high: j.h, low: j.l, volume: null,
+              changeAmt: j.d, changePct: j.dp,
+              source: 'finnhub',
+              fetchedAt: Date.now(),
+              displayTime: new Date().toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit', timeZone:'America/New_York' }) + ' ET'
+            };
+            this.cache[ticker] = result;
+            return result;
+          }
         }
-      }
+      } catch(e) { console.warn(`Finnhub failed for ${ticker}:`, e.message); }
     }
-  } catch(e) { console.warn(`Snapshot failed for ${ticker}:`, e.message); }
 
-  // Priority 2 — recent OHLC close
-  try {
-    const end   = new Date().toISOString().split('T')[0];
-    const start = new Date(Date.now() - 5*86400000).toISOString().split('T')[0];
-    const r = await fetch(`https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${start}/${end}?adjusted=true&sort=desc&limit=5&apiKey=${key}`);
-    if (r.ok) {
-      const j = await r.json();
-      if (j.results?.length) {
-        const latest = j.results[0], prev = j.results[1];
-        const changePct = prev ? ((latest.c - prev.c) / prev.c) * 100 : 0;
-        return {
-          price: latest.c, prev_close: prev?.c,
-          today_open: latest.o, today_high: latest.h,
-          today_low: latest.l, today_volume: latest.v,
-          change_pct: changePct,
-          source: 'ohlc_fallback',
-          timestamp: 'Previous close'
-        };
-      }
+    // 2. Polygon snapshot
+    if (getPolygonKey()) {
+      try {
+        const r = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${ticker}?apiKey=${getPolygonKey()}`);
+        if (r.status === 429) { await new Promise(res=>setTimeout(res,2000)); return this.cache[ticker]||null; }
+        if (r.ok) {
+          const j = await r.json();
+          const snap = j?.ticker;
+          if (snap) {
+            const current = snap?.lastTrade?.p || snap?.day?.c || snap?.prevDay?.c;
+            const prevClose = snap?.prevDay?.c;
+            if (current && current > 0) {
+              const changePct = prevClose ? ((current - prevClose) / prevClose) * 100 : 0;
+              const result = {
+                ticker, current, prevClose,
+                open: snap?.day?.o, high: snap?.day?.h,
+                low: snap?.day?.l, volume: snap?.day?.v,
+                changeAmt: prevClose ? current - prevClose : 0,
+                changePct,
+                source: snap?.lastTrade?.p ? 'last_trade' : (snap?.day?.c ? 'snapshot' : 'prev_close'),
+                fetchedAt: Date.now(),
+                displayTime: new Date().toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit', timeZone:'America/New_York' }) + ' ET'
+              };
+              this.cache[ticker] = result;
+              return result;
+            }
+          }
+        }
+      } catch(e) { console.warn(`Snapshot failed for ${ticker}:`, e.message); }
     }
-  } catch(e) { console.warn(`OHLC fallback failed for ${ticker}:`, e.message); }
 
-  return null;
+    // 3. OHLC fallback (last resort — previous close only)
+    if (getPolygonKey()) {
+      try {
+        const end   = new Date().toISOString().split('T')[0];
+        const start = new Date(Date.now()-7*86400000).toISOString().split('T')[0];
+        const r = await fetch(`https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${start}/${end}?adjusted=true&sort=desc&limit=3&apiKey=${getPolygonKey()}`);
+        if (r.ok) {
+          const j = await r.json();
+          if (j.results?.length) {
+            const latest = j.results[0], prev = j.results[1];
+            const result = {
+              ticker, current: latest.c, prevClose: prev?.c,
+              open: latest.o, high: latest.h, low: latest.l, volume: latest.v,
+              changeAmt: prev ? latest.c - prev.c : 0,
+              changePct: prev ? ((latest.c - prev.c) / prev.c) * 100 : 0,
+              source: 'ohlc_fallback',
+              fetchedAt: Date.now(),
+              displayTime: 'Prev close'
+            };
+            this.cache[ticker] = result;
+            return result;
+          }
+        }
+      } catch(e) { console.warn(`OHLC fallback failed for ${ticker}:`, e.message); }
+    }
+
+    return null;
+  },
+
+  async getPrices(tickers) {
+    const results = {};
+    for (const t of tickers) {
+      results[t] = await this.getPrice(t);
+      await new Promise(r => setTimeout(r, 400));
+    }
+    return results;
+  },
+
+  clearCache() { this.cache = {}; },
+
+  // Returns { badge: HTML string, color: css var string }
+  badge(pd) {
+    if (!pd) return { html: '<span style="font-size:9px;color:var(--red)">⚠ Unavailable</span>', color: 'var(--red)' };
+    if (pd.source === 'ohlc_fallback')
+      return { html: `<span style="font-size:9px;color:var(--yellow)">⚠ Delayed · ${pd.displayTime}</span>`, color: 'var(--yellow)' };
+    return { html: `<span style="font-size:9px;color:var(--teal)">● Live · ${pd.displayTime}</span>`, color: 'var(--teal)' };
+  },
+
+  isMarketOpen() {
+    const et = new Date(new Date().toLocaleString('en-US',{timeZone:'America/New_York'}));
+    const d = et.getDay(), t = et.getHours()*100 + et.getMinutes();
+    return d >= 1 && d <= 5 && t >= 930 && t < 1600;
+  },
+
+  isSafe(pd) {
+    if (!pd) return { safe: false, reason: 'No price data' };
+    const p = pd.changePct;
+    if (Math.abs(p) > 50) return { safe: false, level:'EXTREME',   reason: `Extreme move: ${p.toFixed(1)}% today. News catalyst. Skip.` };
+    if (p > 30)           return { safe: false, level:'DANGEROUS', reason: `Already up ${p.toFixed(1)}% today. Do not chase.` };
+    if (p < -15)          return { safe: false, level:'DANGEROUS', reason: `Down ${p.toFixed(1)}% today. Falling knife. Skip.` };
+    if (Math.abs(p) > 20) return { safe: true,  level:'WARNING',   reason: `Moved ${p.toFixed(1)}% today. Elevated risk.` };
+    return { safe: true, level:'NORMAL', reason: null };
+  }
+};
+
+// Backward-compat shim — existing code that calls fetchCurrentPrice() still works
+async function fetchCurrentPrice(ticker) {
+  const pd = await PriceEngine.getPrice(ticker);
+  if (!pd) return null;
+  return {
+    price: pd.current, prev_close: pd.prevClose,
+    today_open: pd.open, today_high: pd.high, today_low: pd.low, today_volume: pd.volume,
+    change_pct: pd.changePct, source: pd.source, timestamp: pd.displayTime
+  };
 }
 
-// ── FIX 4: Extreme mover safety check ──
+// ── Extreme mover check (delegates to PriceEngine.isSafe) ──
 function checkExtremeMove(ticker, changePct) {
-  const abs = Math.abs(changePct);
-  if (abs > 50)       return { safe: false, level: 'EXTREME',    message: `⛔ ${ticker} moved ${changePct.toFixed(1)}% today — likely news catalyst. Too dangerous. Skipping.` };
-  if (changePct > 30) return { safe: false, level: 'DANGEROUS',  message: `⛔ ${ticker} already up ${changePct.toFixed(1)}% today. Do not chase. Skipping.` };
-  if (changePct < -15)return { safe: false, level: 'DANGEROUS',  message: `⛔ ${ticker} down ${changePct.toFixed(1)}% today. Falling knife. Skipping.` };
-  if (abs > 20)       return { safe: true,  level: 'WARNING',    message: `⚠ ${ticker} moved ${changePct.toFixed(1)}% today. Elevated risk — extra scrutiny applied.` };
-  return { safe: true, level: 'NORMAL', message: null };
+  const fake = { changePct, fetchedAt: Date.now(), source: 'snapshot' };
+  const r = PriceEngine.isSafe(fake);
+  const msg = r.reason ? `${r.safe?'⚠':'⛔'} ${ticker} — ${r.reason}` : null;
+  return { safe: r.safe, level: r.level || 'NORMAL', message: msg };
 }
 
-// ── FIX 5: Master watchlist (replaces all legacy micro-cap lists) ──
+// ── Master watchlist ──
 const MASTER_WATCHLIST = [
   'NVDA','AMD','AAPL','MSFT','GOOGL','META','AMZN','TSLA','AVGO','ARM',
   'PLTR','CRM','NOW','NFLX','UBER','SHOP','ORCL','ADBE','SMCI','TSM',
   'SPY','QQQ','IWM'
 ];
 
-// Freshness badge HTML helper
+// Freshness badge HTML helper (legacy shim)
 function priceFreshnessBadge(source, timestamp) {
   if (!source) return '<span style="font-size:9px;color:var(--red)">⚠ Price unavailable</span>';
-  if (source === 'snapshot') return `<span style="font-size:9px;color:var(--teal)">● Live · ${timestamp||''}</span>`;
-  return '<span style="font-size:9px;color:var(--yellow)">⚠ Prev close · May be delayed</span>';
+  if (source === 'ohlc_fallback') return '<span style="font-size:9px;color:var(--yellow)">⚠ Delayed · Prev close</span>';
+  return `<span style="font-size:9px;color:var(--teal)">● Live · ${timestamp||''}</span>`;
 }
 
 
