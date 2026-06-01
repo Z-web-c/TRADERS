@@ -979,11 +979,14 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
 <!-- ============ PAPER TRADER TAB ============ -->
 <div id="tab-papertrader" class="tab-panel">
   <!-- Sub-tab nav -->
-  <div style="display:flex;gap:4px;margin-bottom:20px;background:var(--bg3);border:1px solid var(--border2);border-radius:6px;padding:4px;width:fit-content">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px">
+  <div style="display:flex;gap:4px;background:var(--bg3);border:1px solid var(--border2);border-radius:6px;padding:4px;width:fit-content">
     <button class="pt-sub-btn tab-btn active" data-sub="portfolio" style="border-bottom:none;padding:8px 16px;font-size:11px" onclick="ptSwitchSub('portfolio')">PORTFOLIO</button>
     <button class="pt-sub-btn tab-btn" data-sub="positions" style="border-bottom:none;padding:8px 16px;font-size:11px" onclick="ptSwitchSub('positions')">POSITIONS</button>
     <button class="pt-sub-btn tab-btn" data-sub="log" style="border-bottom:none;padding:8px 16px;font-size:11px" onclick="ptSwitchSub('log')">TRADE LOG</button>
     <button class="pt-sub-btn tab-btn" data-sub="brain" style="border-bottom:none;padding:8px 16px;font-size:11px" onclick="ptSwitchSub('brain')">AI BRAIN</button>
+  </div>
+  <span id="ptMarketStatusBadge" style="font-size:11px;padding:4px 12px;border-radius:20px;background:#1e304a;color:var(--text3);font-family:Space Mono,monospace;font-weight:700;letter-spacing:0.5px">MARKET —</span>
   </div>
 
   <!-- PORTFOLIO sub-tab -->
@@ -1013,7 +1016,10 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
         <div><div style="color:var(--text3);font-size:10px;margin-bottom:4px">AVG R:R</div><div id="ptStatAvgRR">—</div></div>
       </div>
     </div>
-    <button class="btn btn-danger" onclick="ptResetAccount()">⚠ RESET ACCOUNT</button>
+    <div id="ptExtraMetrics"></div>
+    <div style="margin-top:16px">
+      <button class="btn btn-danger" onclick="ptResetAccount()">⚠ RESET ACCOUNT</button>
+    </div>
   </div>
 
   <!-- POSITIONS sub-tab -->
@@ -3472,12 +3478,24 @@ function generateAiAccuracyReport() {
   const grossProfit = tradePts.filter(t=>(t.pnl||0)>0).reduce((a,t)=>a+(t.pnl||0),0);
   const grossLoss = Math.abs(tradePts.filter(t=>(t.pnl||0)<0).reduce((a,t)=>a+(t.pnl||0),0));
   const profitFactor = grossLoss > 0 ? (grossProfit / grossLoss).toFixed(2) : '—';
+  const ptClosedTrades = ptxGetTrades().filter(t => t.status === 'CLOSED');
+  const ptNetPnl = ptClosedTrades.reduce((s,t) => s + (t.net_pnl||t.realized_pnl||0), 0);
+  const ptGrossPnl = ptClosedTrades.reduce((s,t) => s + (t.realized_pnl||0), 0);
+  const ptAcct = ptGetAccount();
+  const ptSlip = ptAcct.total_slippage_cost || 0;
+  const ptSprd = ptAcct.total_spread_cost || 0;
+  const ptGap = ptAcct.total_gap_losses || 0;
+  const ptTax = ptClosedTrades.reduce((s,t) => s + (t.estimated_tax||0), 0);
+  const ptRealWorldNet = ptGrossPnl - ptSlip - ptSprd - ptGap - ptTax;
+  const ptRealismFactor = ptGrossPnl !== 0 ? (ptRealWorldNet / ptGrossPnl * 100) : 100;
   const checks = [
     { label: '30+ completed trades', ok: totalTrades >= 30, val: `${totalTrades}/30` },
     { label: 'Win rate >= 50%', ok: tradeWinRate >= 50, val: `${tradeWinRate}%` },
     { label: 'Profit factor >= 1.5', ok: parseFloat(profitFactor) >= 1.5, val: profitFactor },
     { label: 'AI accuracy >= 60%', ok: accuracy >= 60, val: `${accuracy}%` },
     { label: 'Max drawdown < 15%', ok: false, val: 'N/A' },
+    { label: 'Net P&L (after costs) positive', ok: ptNetPnl > 0, val: ptNetPnl > 0 ? `+$${ptNetPnl.toFixed(0)}` : `-$${Math.abs(ptNetPnl).toFixed(0)}` },
+    { label: 'Realism Factor above 40%', ok: ptRealismFactor > 40, val: `${ptRealismFactor.toFixed(1)}%` },
   ];
   const allReady = checks.every(c => c.ok);
   el.innerHTML = `
@@ -3690,6 +3708,61 @@ function ptRenderPortfolio() {
   setCard('ptStatAvgDays', daysCount ? (totalDays/daysCount).toFixed(1) : '—');
   setCard('ptStatAvgRR', rrCount ? (totalRR/rrCount).toFixed(2) : '—');
 
+  // Upgrade 1, 2 & 7: Cost tracking and realism report
+  const totalSlippage = acct.total_slippage_cost || 0;
+  const totalSpread = acct.total_spread_cost || 0;
+  const totalGapLosses = acct.total_gap_losses || 0;
+
+  // Upgrade 6: Tax summary
+  const grossPnl = closed.reduce((s,t) => s + (t.realized_pnl||0), 0);
+  const totalEstTax = closed.reduce((s,t) => s + (t.estimated_tax||0), 0);
+  const totalNetPnl = closed.reduce((s,t) => s + (t.net_pnl||t.realized_pnl||0), 0);
+  const ytdShortGains = closed.filter(t=>t.tax_type==='SHORT_TERM'&&(t.realized_pnl||0)>0).reduce((s,t)=>s+(t.realized_pnl||0),0);
+  const ytdLongGains = closed.filter(t=>t.tax_type==='LONG_TERM'&&(t.realized_pnl||0)>0).reduce((s,t)=>s+(t.realized_pnl||0),0);
+
+  // Upgrade 7: Realism Report
+  const realWorldNet = grossPnl - totalSlippage - totalSpread - totalGapLosses - totalEstTax;
+  const realismFactor = grossPnl !== 0 ? (realWorldNet / grossPnl * 100) : 100;
+  const rfColor = realismFactor > 70 ? 'var(--teal)' : realismFactor > 40 ? 'var(--yellow)' : 'var(--red)';
+
+  const extraPanel = document.getElementById('ptExtraMetrics');
+  if (extraPanel) {
+    extraPanel.innerHTML = `
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-title">TRANSACTION COSTS</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;font-size:12px;font-family:Space Mono,monospace">
+          <div><div style="color:var(--text3);font-size:10px;margin-bottom:4px">TOTAL SLIPPAGE</div><div style="color:var(--red)">-$${totalSlippage.toFixed(2)}</div></div>
+          <div><div style="color:var(--text3);font-size:10px;margin-bottom:4px">TOTAL SPREAD</div><div style="color:var(--red)">-$${totalSpread.toFixed(2)}</div></div>
+          <div><div style="color:var(--text3);font-size:10px;margin-bottom:4px">GAP STOP LOSSES</div><div style="color:var(--red)">-$${totalGapLosses.toFixed(2)}</div></div>
+        </div>
+      </div>
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-title">TAX SUMMARY</div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr) repeat(3,1fr);gap:12px;font-size:12px;font-family:Space Mono,monospace">
+          <div><div style="color:var(--text3);font-size:10px;margin-bottom:4px">GROSS P&L</div><div style="${grossPnl>=0?'color:var(--teal)':'color:var(--red)'}">${grossPnl>=0?'+':''}$${grossPnl.toFixed(2)}</div></div>
+          <div><div style="color:var(--text3);font-size:10px;margin-bottom:4px">EST. TAX</div><div style="color:var(--red)">-$${totalEstTax.toFixed(2)}</div></div>
+          <div><div style="color:var(--text3);font-size:10px;margin-bottom:4px">NET P&L</div><div style="${totalNetPnl>=0?'color:var(--teal)':'color:var(--red)'}">${totalNetPnl>=0?'+':''}$${totalNetPnl.toFixed(2)}</div></div>
+          <div><div style="color:var(--text3);font-size:10px;margin-bottom:4px">YTD SHORT GAINS</div><div style="color:var(--yellow)">$${ytdShortGains.toFixed(2)}</div></div>
+          <div><div style="color:var(--text3);font-size:10px;margin-bottom:4px">YTD LONG GAINS</div><div style="color:var(--teal)">$${ytdLongGains.toFixed(2)}</div></div>
+        </div>
+      </div>
+      <div class="panel" style="margin-top:16px;border:1px solid var(--border2)">
+        <div class="panel-title">SIMULATION REALISM REPORT</div>
+        <div style="font-family:Space Mono,monospace;font-size:12px;line-height:2">
+          <div style="display:flex;justify-content:space-between"><span style="color:var(--text2)">Gross P&L (raw):</span><span style="${grossPnl>=0?'color:var(--teal)':'color:var(--red)'}">${grossPnl>=0?'+':''}$${grossPnl.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</span></div>
+          <div style="display:flex;justify-content:space-between"><span style="color:var(--text2)">Slippage costs:</span><span style="color:var(--red)">-$${totalSlippage.toFixed(2)}</span></div>
+          <div style="display:flex;justify-content:space-between"><span style="color:var(--text2)">Spread costs:</span><span style="color:var(--red)">-$${totalSpread.toFixed(2)}</span></div>
+          <div style="display:flex;justify-content:space-between"><span style="color:var(--text2)">Stop gap losses:</span><span style="color:var(--red)">-$${totalGapLosses.toFixed(2)}</span></div>
+          <div style="display:flex;justify-content:space-between"><span style="color:var(--text2)">Estimated taxes:</span><span style="color:var(--red)">-$${totalEstTax.toFixed(2)}</span></div>
+          <div style="border-top:1px solid var(--border2);margin:4px 0;padding-top:4px;display:flex;justify-content:space-between;font-weight:700"><span>Real-World Net P&L:</span><span style="${realWorldNet>=0?'color:var(--teal)':'color:var(--red)'}">${realWorldNet>=0?'+':''}$${realWorldNet.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</span></div>
+          <div style="margin-top:8px;text-align:center;padding:10px;border-radius:6px;background:var(--bg3)">
+            <div style="font-size:11px;color:var(--text3);margin-bottom:4px">REALISM FACTOR (how much you actually keep)</div>
+            <div style="font-size:24px;font-weight:700;color:${rfColor}">${realismFactor.toFixed(1)}%</div>
+          </div>
+        </div>
+      </div>`;
+  }
+
   ptRenderEquityChart();
 }
 
@@ -3804,6 +3877,13 @@ async function ptRenderPositions() {
         <span style="color:var(--text3);margin-left:12px">CONF:</span> <span>${t.confidence||'—'}%</span>
         <span style="color:var(--text3);margin-left:12px">DAYS:</span> <span>${daysHeld}</span>
         <span style="color:var(--text3);margin-left:12px">STATUS:</span> <span>${t.aiStatus||'HOLDING'}</span>
+        ${t.afterhours_warning ? '<span style="margin-left:12px;color:var(--yellow);font-weight:700">⚠ AH MOVE</span>' : ''}
+      </div>
+      <div style="font-size:11px;margin-bottom:8px;font-family:Space Mono,monospace;color:var(--text3)">
+        Avg Daily Volume: ${t.avg_daily_volume ? (t.avg_daily_volume/1000000).toFixed(1)+'M' : '—'}
+        <span style="margin-left:12px">Liquidity:</span>
+        <span style="margin-left:4px;color:${t.liquidity_label==='LOW'?'var(--yellow)':'var(--teal)'}">${t.liquidity_label||'—'}</span>
+        ${t.liquidity_label==='LOW'?'<span style="margin-left:8px;background:rgba(255,197,49,0.15);color:var(--yellow);border:1px solid rgba(255,197,49,0.4);padding:2px 6px;border-radius:4px;font-size:10px">LOW LIQUIDITY</span>':''}
       </div>
       <div style="font-size:10px;color:var(--text2);font-family:Space Mono,monospace;margin-bottom:10px;line-height:1.5">${t.thesis||''}</div>
       <div style="display:flex;gap:8px">
@@ -3863,13 +3943,21 @@ function ptRenderTradeLog() {
     const pnl = t.realized_pnl || 0;
     const border = pnl > 0 ? '3px solid var(--teal)' : '3px solid var(--red)';
     const score = t.ai_post_score;
-    const details = score ? `<div style="padding:12px;background:var(--bg);border-top:1px solid var(--border);font-size:11px;font-family:Space Mono,monospace;color:var(--text2)">
-      <b style="color:var(--teal)">AI THESIS:</b> ${t.thesis||'—'}<br>
+    const fillInfo = t.buy_price_requested ? `Requested: $${(t.buy_price_requested||0).toFixed(2)} | Filled: $${(t.buy_price_filled||t.buyPrice||0).toFixed(2)} | Slippage: $${(t.slippage_cost||0).toFixed(2)}` : '';
+    const spreadInfo = `Spread cost: $${((t.spread_cost_buy||0)+(t.spread_cost_sell||0)).toFixed(2)}`;
+    const taxInfo = t.tax_type ? `Gross P&L: ${(t.realized_pnl||0)>=0?'+':''}$${(t.realized_pnl||0).toFixed(2)} | Est. Tax (${Math.round((t.tax_rate||0)*100)}%): -$${(t.estimated_tax||0).toFixed(2)} | Net P&L: ${(t.net_pnl||0)>=0?'+':''}$${(t.net_pnl||0).toFixed(2)} | ${t.tax_type}` : '';
+    const washInfo = t.wash_sale_warning ? `<span style="color:var(--yellow);font-weight:700">⚠ WASH SALE RISK</span>` : '';
+    const details = `<div style="padding:12px;background:var(--bg);border-top:1px solid var(--border);font-size:11px;font-family:Space Mono,monospace;color:var(--text2)">
+      ${fillInfo ? `<div style="margin-bottom:4px;color:var(--blue)">${fillInfo}</div>` : ''}
+      <div style="margin-bottom:4px;color:var(--text3)">${spreadInfo}</div>
+      ${taxInfo ? `<div style="margin-bottom:4px;color:var(--yellow)">${taxInfo}</div>` : ''}
+      ${washInfo ? `<div style="margin-bottom:4px">${washInfo}</div>` : ''}
+      ${score ? `<b style="color:var(--teal)">AI THESIS:</b> ${t.thesis||'—'}<br>
       <b style="color:var(--yellow)">POST-TRADE GRADE:</b> ${score.grade||'—'} — ${score.prediction_result||'—'}<br>
       <b>WHAT WORKED:</b> ${score.what_worked||'—'}<br>
       <b>WHAT MISSED:</b> ${score.what_missed||'—'}<br>
-      <b>LESSON:</b> ${score.lesson||'—'}
-    </div>` : '';
+      <b>LESSON:</b> ${score.lesson||'—'}` : (t.thesis ? `<b style="color:var(--teal)">AI THESIS:</b> ${t.thesis}` : '')}
+    </div>`;
     return `<tr style="border-left:${border};cursor:pointer" onclick="this.nextElementSibling && (this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'':'none')">
       <td>${i+1}</td>
       <td><b>${t.ticker}</b></td>
@@ -3915,6 +4003,131 @@ function ptExportCSV() {
   const a = document.createElement('a');
   a.href = url; a.download = 'paper_trades.csv'; a.click();
   URL.revokeObjectURL(url);
+}
+
+// ============================================================
+// REALISM HELPERS — SLIPPAGE, SPREAD, OHLC, MARKET HOURS
+// ============================================================
+
+function ptCalcSlippage(requestedPrice, avgDailyVolume, isBuy) {
+  let minSlip = 0.0005, maxSlip = 0.0015;
+  if (avgDailyVolume < 1000000) { minSlip = 0.0015; maxSlip = 0.004; }
+  const slip = minSlip + Math.random() * (maxSlip - minSlip);
+  return isBuy ? requestedPrice * (1 + slip) : requestedPrice * (1 - slip);
+}
+
+function ptCalcSpread(shares, fillPrice, avgDailyVolume) {
+  let spreadPct = 0.002;
+  if (avgDailyVolume > 10000000) spreadPct = 0.0001;
+  else if (avgDailyVolume > 1000000) spreadPct = 0.0005;
+  else if (avgDailyVolume > 500000) spreadPct = 0.001;
+  return shares * fillPrice * spreadPct;
+}
+
+async function ptGetTodayOHLC(ticker) {
+  const today = new Date().toISOString().slice(0,10);
+  const yesterday = new Date(Date.now()-86400000).toISOString().slice(0,10);
+  try {
+    const url = `https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${yesterday}/${today}?adjusted=true&sort=desc&limit=1&apiKey=${getPolygonKey()}`;
+    const res = await fetch(url);
+    const json = await res.json();
+    if (json.results && json.results.length > 0) return json.results[0];
+  } catch(e) {}
+  return null;
+}
+
+const PT_HOLIDAYS_2026 = ['2026-01-01','2026-01-19','2026-02-16','2026-04-03','2026-05-25','2026-07-03','2026-09-07','2026-11-26','2026-12-25'];
+
+async function ptIsMarketOpen() {
+  try {
+    const res = await fetch(`https://api.polygon.io/v1/marketstatus/now?apiKey=${getPolygonKey()}`);
+    const json = await res.json();
+    return json.market === 'open';
+  } catch(e) {
+    const now = new Date();
+    const et = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+    const dateStr = et.toISOString().slice(0,10);
+    if (PT_HOLIDAYS_2026.includes(dateStr)) return false;
+    const day = et.getDay();
+    const mins = et.getHours()*60 + et.getMinutes();
+    return day >= 1 && day <= 5 && mins >= 570 && mins < 960;
+  }
+}
+
+function ptTimeToOpen() {
+  const now = new Date();
+  const et = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+  const openMins = 9*60+30;
+  const currentMins = et.getHours()*60 + et.getMinutes();
+  if (currentMins < openMins) {
+    const diff = openMins - currentMins;
+    return `${Math.floor(diff/60)}h ${diff%60}m`;
+  }
+  return 'tomorrow';
+}
+
+async function ptUpdateMarketStatus() {
+  const el = document.getElementById('ptMarketStatusBadge');
+  if (!el) return;
+  try {
+    const open = await ptIsMarketOpen();
+    if (open) {
+      el.textContent = 'MARKET OPEN';
+      el.style.background = 'rgba(0,229,176,0.15)';
+      el.style.color = 'var(--teal)';
+      el.style.border = '1px solid rgba(0,229,176,0.4)';
+    } else {
+      const t = ptTimeToOpen();
+      el.textContent = `MARKET CLOSED — Opens ${t}`;
+      el.style.background = 'rgba(255,61,90,0.1)';
+      el.style.color = 'var(--red)';
+      el.style.border = '1px solid rgba(255,61,90,0.3)';
+    }
+  } catch(e) {}
+}
+
+async function ptProcessQueuedOrders() {
+  const trades = ptxGetTrades();
+  const queued = trades.filter(t => t.status === 'QUEUED');
+  if (!queued.length) return;
+  const open = await ptIsMarketOpen();
+  if (!open) return;
+  for (const trade of queued) {
+    try {
+      let price = 0;
+      try { price = await ptGetCurrentPrice(trade.ticker); } catch(e) { continue; }
+      const avgVol = trade.avg_daily_volume || 5000000;
+      const fillPrice = ptCalcSlippage(price, avgVol, true);
+      const spreadCost = ptCalcSpread(trade.shares, fillPrice, avgVol);
+      const cost = trade.shares * fillPrice + spreadCost;
+      const acct = ptGetAccount();
+      if (cost > acct.cash) {
+        ptAddLog(`${trade.ticker}: QUEUED order — insufficient cash now — cancelling`, 'warn');
+        const allTrades = ptxGetTrades();
+        const t = allTrades.find(x => x.id === trade.id);
+        if (t) { t.status = 'CANCELLED'; ptxSaveTrades(allTrades); }
+        continue;
+      }
+      const allTrades = ptxGetTrades();
+      const t = allTrades.find(x => x.id === trade.id);
+      if (!t) continue;
+      t.status = 'OPEN';
+      t.buyPrice = fillPrice;
+      t.buy_price_requested = price;
+      t.buy_price_filled = fillPrice;
+      const slipCost = (fillPrice - price) * trade.shares;
+      t.slippage_cost = (t.slippage_cost || 0) + slipCost;
+      t.spread_cost_buy = spreadCost;
+      ptxSaveTrades(allTrades);
+      acct.cash -= cost;
+      acct.total_slippage_cost = (acct.total_slippage_cost || 0) + slipCost;
+      acct.total_spread_cost = (acct.total_spread_cost || 0) + spreadCost;
+      ptSaveAccount(acct);
+      ptAddLog(`QUEUED ORDER FILLED — ${trade.ticker}: ${trade.shares}sh @ $${fillPrice.toFixed(2)} (requested $${price.toFixed(2)})`, 'buy');
+    } catch(e) {
+      ptAddLog(`Error processing queued order ${trade.ticker}: ${e.message.slice(0,60)}`, 'warn');
+    }
+  }
 }
 
 // ============================================================
@@ -3969,6 +4182,9 @@ async function ptRunAiScan() {
       }
     } catch(e) {}
     ptAddLog(`Market status: ${marketOpen ? 'OPEN' : 'CLOSED'}`, 'scan');
+    if (!marketOpen) {
+      ptAddLog(`⏰ Market closed — setups will be QUEUED for market open`, 'warn');
+    }
 
     // Step 2: Candidates
     const candidates = ["NVDA","AMD","AAPL","TSLA","META","MSFT","GOOGL","AMZN","SPY","QQQ","PLTR","ARM","SMCI","TSM","AVGO"];
@@ -4068,7 +4284,7 @@ async function ptAnalyzeTicker(ticker, account, openTrades, marketOpen) {
   const ema9 = ptCalcEMA(closes, 9);
   const ema21 = ptCalcEMA(closes, 21);
   const rsi = ptCalcRSI(closes);
-  const avgVol20 = vols.slice(-20).reduce((a,b)=>a+b,0)/20;
+  const avgVol20 = vols.slice(-20).reduce((a,b)=>a+b,0) / Math.min(20, vols.length);
   const volRatio = vols[vols.length-1] / (avgVol20 || 1);
   const high52 = Math.max(...highs);
   const low52 = Math.min(...lows);
@@ -4122,6 +4338,21 @@ Respond with JSON:
   if (decision.risk_reward < 1.5) { ptAddLog(`${ticker}: R:R ${decision.risk_reward} < 1.5 — pass`, 'warn'); return; }
   if (account.cash < 1000) { ptAddLog(`${ticker}: insufficient cash — pass`, 'warn'); return; }
 
+  // Upgrade 4: Liquidity checks
+  if (avgVol20 < 100000) {
+    ptAddLog(`❌ REJECTED — ${ticker}: Insufficient liquidity (${(avgVol20/1000).toFixed(0)}K avg vol)`, 'warn');
+    return;
+  }
+  let liquidityLabel = 'HIGH';
+  if (avgVol20 < 500000) {
+    liquidityLabel = 'LOW';
+    ptAddLog(`⚠ WARNING — ${ticker}: Low liquidity, higher slippage applied`, 'warn');
+  }
+  const maxSharesByLiquidity = Math.floor(avgVol20 * 0.005);
+  decision.avg_daily_volume = avgVol20;
+  decision.liquidity_label = liquidityLabel;
+  decision.max_shares_liquidity = maxSharesByLiquidity;
+
   // Step 5: Execute buy
   await ptExecuteBuy(decision, ticker, account);
 }
@@ -4132,11 +4363,28 @@ async function ptExecuteBuy(decision, ticker, account) {
     ptAddLog(`${ticker}: cannot get live price for buy — skip`, 'warn'); return;
   }
 
+  const avgVol = decision.avg_daily_volume || 5000000;
+  const liquidityLabel = decision.liquidity_label || 'HIGH';
+
   const riskPct = parseFloat(document.getElementById('ptRiskPct')?.value || '2') / 100;
   const riskDollars = account.cash * riskPct;
   const stopDist = price * (decision.stop_loss_pct || 5) / 100;
-  const shares = Math.max(1, Math.floor(riskDollars / stopDist));
-  const cost = shares * price;
+  let shares = Math.max(1, Math.floor(riskDollars / stopDist));
+
+  // Upgrade 4: Cap shares by liquidity
+  if (decision.max_shares_liquidity && shares > decision.max_shares_liquidity) {
+    shares = Math.max(1, decision.max_shares_liquidity);
+    ptAddLog(`📉 SIZE REDUCED — ${ticker}: Max shares for liquidity: ${shares}`, 'warn');
+  }
+
+  // Upgrade 1: Slippage
+  const fillPrice = ptCalcSlippage(price, avgVol, true);
+  const slippage_cost_buy = (fillPrice - price) * shares;
+
+  // Upgrade 2: Spread
+  const spreadCost = ptCalcSpread(shares, fillPrice, avgVol);
+
+  const cost = shares * fillPrice + spreadCost;
 
   if (cost > account.cash) {
     ptAddLog(`${ticker}: cost $${cost.toFixed(0)} > cash $${account.cash.toFixed(0)} — skip`, 'warn'); return;
@@ -4146,27 +4394,55 @@ async function ptExecuteBuy(decision, ticker, account) {
   const stopLoss = price * (1 - (decision.stop_loss_pct || 5) / 100);
   const target = price * (1 + (decision.target_pct || 15) / 100);
 
+  // Upgrade 5: Market hours — check if market is open
+  let marketOpen = true;
+  try { marketOpen = await ptIsMarketOpen(); } catch(e) {}
+
+  const tradeStatus = marketOpen ? 'OPEN' : 'QUEUED';
+
   const trade = {
     id: tradeId,
     ticker,
     shares,
-    buyPrice: price,
+    buyPrice: fillPrice,
+    buy_price_requested: price,
+    buy_price_filled: fillPrice,
     buyDate: new Date().toISOString(),
+    buy_timestamp: Date.now(),
     stopLoss,
+    stop_loss: stopLoss,
     target,
     pattern: decision.pattern || '',
     confidence: decision.confidence || 0,
     thesis: decision.thesis || '',
     aiStatus: 'HOLDING',
-    status: 'OPEN',
-    ai_checkins: []
+    status: tradeStatus,
+    ai_checkins: [],
+    slippage_cost: slippage_cost_buy,
+    spread_cost_buy: spreadCost,
+    avg_daily_volume: avgVol,
+    liquidity_label: liquidityLabel
   };
+
+  if (!marketOpen) {
+    trade.queue_price_requested = price;
+    // Don't deduct cash yet for queued orders
+    const trades = ptxGetTrades();
+    trades.push(trade);
+    ptxSaveTrades(trades);
+    ptAddLog(`⏳ QUEUED — ${ticker}: ${shares}sh will execute at market open (requested $${price.toFixed(2)})`, 'warn');
+    showToast(`QUEUED: ${ticker} — will fill at market open`, 'info');
+    ptRenderPortfolio();
+    return;
+  }
 
   const trades = ptxGetTrades();
   trades.push(trade);
   ptxSaveTrades(trades);
 
   account.cash -= cost;
+  account.total_slippage_cost = (account.total_slippage_cost || 0) + slippage_cost_buy;
+  account.total_spread_cost = (account.total_spread_cost || 0) + spreadCost;
   ptSaveAccount(account);
 
   // Equity curve point
@@ -4175,8 +4451,8 @@ async function ptExecuteBuy(decision, ticker, account) {
   curve.push({ date: new Date().toISOString().slice(0,10), value: totalVal });
   ptSaveEquityCurve(curve);
 
-  ptAddLog(`BUY ${ticker}: ${shares}sh @ $${price.toFixed(2)} | stop $${stopLoss.toFixed(2)} | target $${target.toFixed(2)}`, 'buy');
-  showToast(`Bought ${shares} ${ticker} @ $${price.toFixed(2)}`, 'success');
+  ptAddLog(`BUY ${ticker}: ${shares}sh @ $${fillPrice.toFixed(2)} (req $${price.toFixed(2)}) | slip $${slippage_cost_buy.toFixed(2)} | spread $${spreadCost.toFixed(2)} | stop $${stopLoss.toFixed(2)} | target $${target.toFixed(2)}`, 'buy');
+  showToast(`Bought ${shares} ${ticker} @ $${fillPrice.toFixed(2)}`, 'success');
 
   ptRenderPortfolio();
   ptRenderPositions();
@@ -4187,6 +4463,9 @@ async function ptExecuteBuy(decision, ticker, account) {
 // ============================================================
 
 async function ptUpdatePositions() {
+  // Upgrade 5: Process any queued orders first
+  await ptProcessQueuedOrders();
+
   const trades = ptxGetTrades();
   const open = trades.filter(t => t.status === 'OPEN');
   if (!open.length) { showToast('No open positions', 'info'); return; }
@@ -4202,13 +4481,44 @@ async function ptUpdatePositions() {
 
       const daysHeld = Math.floor((Date.now() - new Date(trade.buyDate).getTime()) / 86400000);
       const maxHold = parseInt(document.getElementById('ptMaxHoldDays')?.value || '10');
+      const stopLoss = trade.stop_loss || trade.stopLoss || 0;
 
-      // Check stop loss
-      if (price <= trade.stopLoss) {
+      // Upgrade 3: Realistic stop losses using OHLC
+      let stopTriggered = false;
+      const ohlc = await ptGetTodayOHLC(trade.ticker);
+      if (ohlc && stopLoss > 0) {
+        if (ohlc.o <= stopLoss) {
+          // Gap through stop — fill at open
+          ptAddLog(`🔴 GAP STOP — ${trade.ticker}: Expected $${stopLoss.toFixed(2)}, gapped to open $${ohlc.o.toFixed(2)}`, 'sell');
+          const gapExtra = (ohlc.o - stopLoss) * trade.shares; // negative = extra loss
+          const acct = ptGetAccount();
+          acct.total_gap_losses = (acct.total_gap_losses || 0) + Math.abs(gapExtra);
+          ptSaveAccount(acct);
+          // Store gap_stop_loss on trade before executing
+          const freshTrades = ptxGetTrades();
+          const ft = freshTrades.find(x => x.id === trade.id);
+          if (ft) { ft.gap_stop_loss = Math.abs(gapExtra); ptxSaveTrades(freshTrades); }
+          await ptExecuteSell(trade, ohlc.o, `GAP STOP — Expected $${stopLoss.toFixed(2)}, gapped to open $${ohlc.o.toFixed(2)}`);
+          stopTriggered = true;
+        } else if (ohlc.l <= stopLoss) {
+          // Normal intraday stop
+          ptAddLog(`🛑 STOP HIT — ${trade.ticker} filled at $${stopLoss.toFixed(2)}`, 'sell');
+          await ptExecuteSell(trade, stopLoss, `Stop loss triggered at $${stopLoss.toFixed(2)}`);
+          stopTriggered = true;
+        }
+        // After-hours warning
+        if (!stopTriggered && Math.abs(price - ohlc.c) / ohlc.c > 0.05) {
+          const freshTrades = ptxGetTrades();
+          const ft = freshTrades.find(x => x.id === trade.id);
+          if (ft) { ft.afterhours_warning = true; ptxSaveTrades(freshTrades); }
+        }
+      } else if (!ohlc && price <= stopLoss) {
+        // Fallback: simple stop check
         ptAddLog(`${trade.ticker}: STOP HIT @ $${price.toFixed(2)}`, 'sell');
         await ptExecuteSell(trade, price, 'Stop loss triggered');
-        continue;
+        stopTriggered = true;
       }
+      if (stopTriggered) continue;
 
       // Check take profit
       if (price >= trade.target) {
@@ -4294,25 +4604,62 @@ async function ptExecuteSell(trade, sellPrice, sellReason) {
   const t = trades.find(x => x.id === trade.id);
   if (!t || t.status === 'CLOSED') return;
 
-  const realized_pnl = (sellPrice - t.buyPrice) * t.shares;
-  const pnlPct = ((sellPrice - t.buyPrice) / t.buyPrice) * 100;
+  // Upgrade 1 & 2: Slippage and spread on sell
+  const avgVol = t.avg_daily_volume || 5000000;
+  const fillPrice = ptCalcSlippage(sellPrice, avgVol, false);
+  const slippage_cost_sell = (sellPrice - fillPrice) * t.shares;
+  const spreadCost = ptCalcSpread(t.shares, fillPrice, avgVol);
+
+  const realized_pnl = (fillPrice - t.buyPrice) * t.shares - spreadCost;
+  const pnlPct = ((fillPrice - t.buyPrice) / t.buyPrice) * 100;
   const daysHeld = Math.floor((Date.now() - new Date(t.buyDate).getTime()) / 86400000);
-  const risk = (t.buyPrice - t.stopLoss) * t.shares;
+  const risk = (t.buyPrice - (t.stop_loss || t.stopLoss || 0)) * t.shares;
   const rr = risk > 0 ? realized_pnl / risk : 0;
+  const sellTimestamp = Date.now();
+
+  // Upgrade 6: Tax tracking
+  const taxType = daysHeld < 365 ? 'SHORT_TERM' : 'LONG_TERM';
+  const taxRate = daysHeld < 365 ? 0.30 : 0.15;
+  const estimatedTax = realized_pnl > 0 ? realized_pnl * taxRate : 0;
+  const netPnl = realized_pnl - estimatedTax;
+
+  // Wash sale check
+  let washSaleWarning = false;
+  if (realized_pnl < 0) {
+    const allTradesForWash = ptxGetTrades();
+    washSaleWarning = allTradesForWash.some(tr =>
+      tr.ticker === t.ticker &&
+      tr.id !== t.id &&
+      tr.buy_timestamp && tr.buy_timestamp > sellTimestamp &&
+      tr.buy_timestamp < sellTimestamp + 30*86400000
+    );
+  }
 
   t.status = 'CLOSED';
-  t.sellPrice = sellPrice;
+  t.sellPrice = fillPrice;
+  t.sell_price_filled = fillPrice;
+  t.sell_price_requested = sellPrice;
   t.sellDate = new Date().toISOString();
+  t.sell_timestamp = sellTimestamp;
   t.sellReason = sellReason;
   t.realized_pnl = realized_pnl;
   t.pnlPct = pnlPct;
   t.daysHeld = daysHeld;
   t.rr = rr;
+  t.slippage_cost = (t.slippage_cost || 0) + slippage_cost_sell;
+  t.spread_cost_sell = spreadCost;
+  t.tax_type = taxType;
+  t.tax_rate = taxRate;
+  t.estimated_tax = estimatedTax;
+  t.net_pnl = netPnl;
+  t.wash_sale_warning = washSaleWarning;
   ptxSaveTrades(trades);
 
-  // Return cash
+  // Return cash (using fill price minus spread)
   const acct = ptGetAccount();
-  acct.cash += sellPrice * t.shares;
+  acct.cash += fillPrice * t.shares - spreadCost;
+  acct.total_slippage_cost = (acct.total_slippage_cost || 0) + slippage_cost_sell;
+  acct.total_spread_cost = (acct.total_spread_cost || 0) + spreadCost;
   ptSaveAccount(acct);
 
   // Equity curve
@@ -4321,7 +4668,7 @@ async function ptExecuteSell(trade, sellPrice, sellReason) {
   curve.push({ date: new Date().toISOString().slice(0,10), value: acct.cash + openVal });
   ptSaveEquityCurve(curve);
 
-  ptAddLog(`SELL ${t.ticker}: ${t.shares}sh @ $${sellPrice.toFixed(2)} | P&L: ${realized_pnl>=0?'+':''}$${realized_pnl.toFixed(2)} | ${sellReason}`, 'sell');
+  ptAddLog(`SELL ${t.ticker}: ${t.shares}sh @ $${fillPrice.toFixed(2)} (req $${sellPrice.toFixed(2)}) | P&L: ${realized_pnl>=0?'+':''}$${realized_pnl.toFixed(2)} | Net: ${netPnl>=0?'+':''}$${netPnl.toFixed(2)} | ${sellReason}`, 'sell');
 
   if (realized_pnl >= 0) {
     showToast(`WIN: +$${realized_pnl.toFixed(2)} on ${t.ticker}`, 'success');
@@ -4384,7 +4731,7 @@ function ptSwitchSub(name) {
   const btn = document.querySelector(`.pt-sub-btn[data-sub="${name}"]`);
   if (btn) btn.classList.add('active');
 
-  if (name === 'portfolio') ptRenderPortfolio();
+  if (name === 'portfolio') { ptRenderPortfolio(); ptUpdateMarketStatus(); }
   if (name === 'positions') ptRenderPositions();
   if (name === 'log') ptRenderTradeLog();
 }
