@@ -987,63 +987,48 @@ const PriceEngine = {
     const cached = this.cache[ticker];
     if (cached && Date.now() - cached.fetchedAt < this.CACHE_MS) return cached;
 
+    const yahooKey = sessionStorage.getItem('yahooFinanceKey') || '76d887eff9msh2656f4a3a0743c9p1396d7jsnb045a21c8728';
+    const host = 'yahoo-finance166.p.rapidapi.com';
+    const headers = { 'x-rapidapi-host': host, 'x-rapidapi-key': yahooKey };
     const nowET = () => new Date().toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit', timeZone:'America/New_York' }) + ' ET';
 
-    // Helper: extract regularMarketPrice from any Yahoo response shape
-    const extractQuote = (data) => {
-      const q =
-        data?.quoteResponse?.result?.[0] ||
-        data?.result?.[0] ||
-        data?.price ||
-        (Array.isArray(data?.result) ? data.result[0] : null) ||
-        data;
-      if (!q) return null;
+    // Correct endpoint for this API
+    try {
+      const url = `https://${host}/api/stock/get-price?region=US&symbol=${ticker}`;
+      console.log(`Fetching Yahoo price for ${ticker}...`);
+      const resp = await fetch(url, { method: 'GET', headers });
+      console.log(`Yahoo price status for ${ticker}:`, resp.status);
+      const data = await resp.json();
+      console.log(`Yahoo price data for ${ticker}:`, JSON.stringify(data).slice(0, 300));
+
+      const pd = data?.quoteSummary?.result?.[0]?.price || data?.price || data?.result?.[0] || data;
       const raw = (v) => (v && typeof v === 'object' && 'raw' in v) ? v.raw : v;
-      const cur = parseFloat(raw(q.regularMarketPrice));
-      if (!cur || cur <= 0) return null;
-      const prev = parseFloat(raw(q.regularMarketPreviousClose) ?? cur);
-      return {
-        ticker,
-        current:   parseFloat(cur.toFixed(2)),
-        prevClose: parseFloat(prev.toFixed(2)),
-        open:      parseFloat((raw(q.regularMarketOpen)    ?? cur).toFixed(2)),
-        high:      parseFloat((raw(q.regularMarketDayHigh) ?? cur).toFixed(2)),
-        low:       parseFloat((raw(q.regularMarketDayLow)  ?? cur).toFixed(2)),
-        volume:    parseInt(raw(q.regularMarketVolume) ?? 0),
-        changeAmt: parseFloat((cur - prev).toFixed(2)),
-        changePct: parseFloat(((cur - prev) / prev * 100).toFixed(2)),
-        marketCap: raw(q.marketCap) ?? null,
-        companyName: q.longName || q.shortName || ticker,
-        source:      'yahoo_realtime',
-        fetchedAt:   Date.now(),
-        displayTime: nowET()
-      };
-    };
+      const current = parseFloat(raw(pd?.regularMarketPrice) || raw(pd?.currentPrice) || 0);
+      const prevClose = parseFloat(raw(pd?.regularMarketPreviousClose) || current);
 
-    // Try multiple Yahoo Finance endpoints in order
-    const endpoints = [
-      `https://${YAHOO_HOST}/api/stock/get-quote?symbol=${ticker}&region=US`,
-      `https://${YAHOO_HOST}/api/stock/get-detail?symbol=${ticker}&region=US`,
-      `https://${YAHOO_HOST}/api/market/get-quotes?symbols=${ticker}&region=US`
-    ];
+      if (current > 0) {
+        const result = {
+          ticker,
+          current:   parseFloat(current.toFixed(2)),
+          prevClose: parseFloat(prevClose.toFixed(2)),
+          open:      parseFloat((raw(pd?.regularMarketOpen)    || current).toFixed(2)),
+          high:      parseFloat((raw(pd?.regularMarketDayHigh) || current).toFixed(2)),
+          low:       parseFloat((raw(pd?.regularMarketDayLow)  || current).toFixed(2)),
+          volume:    parseInt(raw(pd?.regularMarketVolume) || 0),
+          changeAmt: parseFloat((current - prevClose).toFixed(2)),
+          changePct: parseFloat(((current - prevClose) / prevClose * 100).toFixed(2)),
+          companyName: pd?.longName || pd?.shortName || ticker,
+          source:    'yahoo_realtime',
+          fetchedAt: Date.now(),
+          displayTime: nowET()
+        };
+        this.cache[ticker] = result;
+        console.log(`✅ LIVE PRICE ${ticker}: $${current}`);
+        return result;
+      }
+    } catch(e) { console.error(`Yahoo price failed for ${ticker}:`, e.message); }
 
-    console.log(`Fetching Yahoo price for ${ticker}...`);
-    for (const url of endpoints) {
-      try {
-        const resp = await fetch(url, { method: 'GET', headers: YAHOO_HEADERS() });
-        if (!resp.ok) { console.warn(`Yahoo HTTP ${resp.status} for ${ticker} @ ${url.split('?')[0].split('/').pop()}`); continue; }
-        const data = await resp.json();
-        console.log(`Yahoo response for ${ticker}:`, JSON.stringify(data).slice(0, 300));
-        const result = extractQuote(data);
-        if (result) {
-          console.log(`✅ Yahoo price for ${ticker}: $${result.current}`);
-          this.cache[ticker] = result;
-          return result;
-        }
-      } catch(e) { console.warn(`Yahoo failed (${url.split('?')[0].split('/').pop()}) for ${ticker}:`, e.message); }
-    }
-
-    // Last resort: Polygon snapshot (delayed on free tier)
+    // Polygon fallback (delayed on free tier)
     if (getPolygonKey()) {
       try {
         const r = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${ticker}?apiKey=${getPolygonKey()}`);
@@ -1054,16 +1039,14 @@ const PriceEngine = {
           const current = snap?.lastTrade?.p || snap?.day?.c || snap?.prevDay?.c;
           const prevClose = snap?.prevDay?.c;
           if (current && current > 0) {
+            console.warn(`⚠ Using delayed Polygon price for ${ticker}: $${current}`);
             const result = {
               ticker, current: parseFloat(current.toFixed(2)), prevClose: parseFloat((prevClose||current).toFixed(2)),
               open: snap?.day?.o||current, high: snap?.day?.h||current, low: snap?.day?.l||current, volume: snap?.day?.v||0,
               changeAmt: parseFloat((current-(prevClose||current)).toFixed(2)),
               changePct: prevClose ? parseFloat(((current-prevClose)/prevClose*100).toFixed(2)) : 0,
-              source: 'polygon_delayed',
-              fetchedAt: Date.now(),
-              displayTime: '~15min delayed'
+              source: 'polygon_delayed', fetchedAt: Date.now(), displayTime: '~15min delayed'
             };
-            console.warn(`⚠ Using delayed Polygon price for ${ticker}: $${current}`);
             this.cache[ticker] = result;
             return result;
           }
@@ -1387,7 +1370,7 @@ function calcStatsFromCloses(closes, dates) {
 // ============================================================
 async function getStockNews(ticker) {
   try {
-    const url = `https://${YAHOO_HOST}/api/news/list?snippetCount=5&region=US&symbols=${ticker}`;
+    const url = `https://${YAHOO_HOST}/api/news/list?region=US&snippetCount=5&symbols=${ticker}`;
     console.log(`Fetching Yahoo news for ${ticker}...`);
     const resp = await fetch(url, { method: 'GET', headers: YAHOO_HEADERS() });
     const data = await resp.json();
@@ -1419,13 +1402,14 @@ async function getNews(ticker) { return getStockNews(ticker); }
 // ============================================================
 async function getEarningsDate(ticker) {
   try {
-    const url = `https://${YAHOO_HOST}/api/stock/get-earnings?symbol=${ticker}&region=US`;
+    const url = `https://${YAHOO_HOST}/api/stock/get-financial-data?region=US&symbol=${ticker}`;
     const resp = await fetch(url, { method: 'GET', headers: YAHOO_HEADERS() });
     const data = await resp.json();
-    const raw = data?.earningsDate?.[0] || data?.calendarEvents?.earnings?.earningsDate?.[0]?.raw || null;
-    if (raw) {
-      const daysUntil = Math.floor((new Date(raw * 1000) - Date.now()) / 86400000);
-      return { date: raw, daysUntil };
+    const cal = data?.quoteSummary?.result?.[0]?.calendarEvents || data?.calendarEvents || data;
+    const rawDate = cal?.earnings?.earningsDate?.[0]?.raw || cal?.earningsDate?.[0]?.raw || cal?.earningsDate?.[0] || null;
+    if (rawDate) {
+      const daysUntil = Math.floor((new Date(rawDate * 1000) - Date.now()) / 86400000);
+      return { date: rawDate, daysUntil };
     }
   } catch(e) {}
   return { date: null, daysUntil: 999 };
@@ -1627,7 +1611,7 @@ async function runProjection() {
       try {
         const yahooKey = sessionStorage.getItem('yahooFinanceKey') || '76d887eff9msh2656f4a3a0743c9p1396d7jsnb045a21c8728';
         const host = 'yahoo-finance166.p.rapidapi.com';
-        const url = `https://${host}/api/stock/get-quote?symbol=${ticker}&region=US&t=${Date.now()}`;
+        const url = `https://${host}/api/stock/get-price?region=US&symbol=${ticker}&t=${Date.now()}`;
         console.log(`Fetching Yahoo price for ${ticker}...`);
         const resp = await fetch(url, {
           method: 'GET',
@@ -1636,9 +1620,10 @@ async function runProjection() {
         const rawText = await resp.text();
         console.log(`Yahoo raw response for ${ticker}:`, rawText.slice(0, 500));
         const data = JSON.parse(rawText);
-        const result = data?.quoteResponse?.result?.[0] || data?.result?.[0] || data?.body?.[0] || data?.quote || data;
-        console.log(`Yahoo parsed for ${ticker}:`, { allKeys: Object.keys(result || {}), regularMarketPrice: result?.regularMarketPrice });
-        const parsed = parseFloat(result?.regularMarketPrice?.raw || result?.regularMarketPrice || result?.price?.regularMarketPrice?.raw || result?.price?.regularMarketPrice || result?.marketPrice || 0);
+        const pd = data?.quoteSummary?.result?.[0]?.price || data?.price || data?.result?.[0] || data;
+        console.log(`Yahoo parsed for ${ticker}:`, { allKeys: Object.keys(pd || {}), regularMarketPrice: pd?.regularMarketPrice });
+        const rawV = (v) => (v && typeof v === 'object' && 'raw' in v) ? v.raw : v;
+        const parsed = parseFloat(rawV(pd?.regularMarketPrice) || rawV(pd?.currentPrice) || 0);
         if (parsed > 0) {
           livePrice = parsed;
           livePriceSource = 'Yahoo Finance';
