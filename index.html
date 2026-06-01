@@ -417,6 +417,10 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
         <div class="chart-container">
           <canvas id="projChart"></canvas>
         </div>
+        <div id="projLivePriceBar" style="display:none;font-size:11px;padding:6px 12px;margin-top:4px;border-radius:6px;background:var(--bg3);display:flex;justify-content:space-between;align-items:center">
+          <span id="projLivePriceLabel" style="color:var(--teal)"></span>
+          <span id="projLivePriceNote" style="color:var(--text3)"></span>
+        </div>
 
         <!-- Trade Setup Panel -->
         <div class="panel" id="tradeSetupPanel">
@@ -1489,10 +1493,46 @@ async function runProjection() {
       currentRealPrices = priceData;
       window._currentPriceData = priceData;
       console.log(`[Polygon] Success — ${priceData.closes.length} candles loaded`);
+
+      // FIX 2: Fetch live price and patch last chart point if it differs > 5%
+      document.getElementById('projLoadMsg').textContent = 'FETCHING LIVE PRICE...';
+      let livePrice = null;
+      let livePriceSource = null;
+      let livePriceTime = null;
+      // Try Finnhub first (most current)
+      if (getFinnhubKey()) {
+        try {
+          const fhr = await fetch(`https://finnhub.io/api/v1/quote?symbol=${ticker}&token=${getFinnhubKey()}`);
+          if (fhr.ok) { const fhj = await fhr.json(); if (fhj.c && fhj.c > 0) { livePrice = fhj.c; livePriceSource = 'Finnhub'; } }
+        } catch(e) {}
+      }
+      // Fallback: Polygon snapshot
+      if (!livePrice) {
+        try {
+          const sr = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${ticker}?apiKey=${getPolygonKey()}`);
+          if (sr.ok) { const sj = await sr.json(); const p = sj?.ticker?.day?.c || sj?.ticker?.prevDay?.c; if (p) { livePrice = p; livePriceSource = 'Snapshot'; } }
+        } catch(e) {}
+      }
+      if (livePrice) {
+        livePriceTime = new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
+        const lastOHLC = priceData.closes[priceData.closes.length - 1];
+        const diff = Math.abs((livePrice - lastOHLC) / lastOHLC);
+        if (diff > 0.005) {
+          // Patch last close with live price so chart endpoint is accurate
+          priceData.closes[priceData.closes.length - 1] = livePrice;
+          console.log(`[LivePrice] Patched last close $${lastOHLC} → $${livePrice} (${(diff*100).toFixed(1)}% diff, source: ${livePriceSource})`);
+        }
+        priceData._livePrice = livePrice;
+        priceData._livePriceSource = livePriceSource;
+        priceData._livePriceTime = livePriceTime;
+        currentRealPrices = priceData;
+        window._currentPriceData = priceData;
+      }
+
       document.getElementById('projLoadMsg').textContent = 'REAL DATA LOADED — COMPUTING INDICATORS...';
     } catch(polyErr) {
       console.error('[Polygon] Fetch failed:', polyErr.message);
-      polygonError = polyErr.message; // POLYGON_HTTP_xxx | POLYGON_NO_DATA | network error
+      polygonError = polyErr.message;
     }
   }
 
@@ -1517,6 +1557,19 @@ async function runProjection() {
     max_drop: realStats?.max_drop || '-25%',
   };
   renderProjChart(chartData, priceData, polygonError);
+
+  // Show live price bar below chart
+  const livePriceBar   = document.getElementById('projLivePriceBar');
+  const livePriceLabel = document.getElementById('projLivePriceLabel');
+  const livePriceNote  = document.getElementById('projLivePriceNote');
+  if (livePriceBar && priceData?._livePrice) {
+    const lp = priceData._livePrice;
+    livePriceLabel.textContent = `● Live · $${lp.toFixed(2)} · ${priceData._livePriceTime} (${priceData._livePriceSource})`;
+    livePriceNote.textContent  = 'Chart endpoint reflects live price';
+    livePriceBar.style.display = 'flex';
+  } else if (livePriceBar) {
+    livePriceBar.style.display = 'none';
+  }
 
   // FIX 4 + FIX 6: Show extreme move banner and price freshness in projection engine
   const projBanner = document.getElementById('projExtremeBanner') || (() => {
@@ -2032,7 +2085,7 @@ function renderScreenerGrid(data) {
         <div style="font-size:42px;font-weight:900;color:${sl.color};line-height:1">${s.score}</div>
         <div style="font-size:9px;color:${sl.color};font-weight:800;letter-spacing:1px">${sl.text}</div>
       </div>
-      <div class="sc-row"><span class="sc-meta">Price</span><span class="sc-val">$${s.cur.toFixed(2)} <span style="font-size:8px;color:var(--text3)">${s.cur>0?'OHLC':''}</span></span></div>
+      <div class="sc-row"><span class="sc-meta">Price</span><span class="sc-val">$${s.cur.toFixed(2)} <span style="font-size:8px;color:${s.priceSource==='Live'||s.priceSource==='Snapshot'?'var(--teal)':'var(--yellow)'}">${s.priceSource||'OHLC'}</span></span></div>
       <div class="sc-row"><span class="sc-meta">Today</span><span class="sc-val" style="color:${chgColor}">${chgSign}${s.todayChg.toFixed(2)}%</span></div>
       <div class="sc-row"><span class="sc-meta">Volume</span><span class="sc-val" style="color:${s.volRatio>1.5?'var(--teal)':'inherit'}">${s.volRatio.toFixed(2)}x avg</span></div>
       <div class="sc-row"><span class="sc-meta">RSI(14)</span><span class="sc-val" style="color:${s.rsi>70?'var(--red)':s.rsi>50?'var(--teal)':'inherit'}">${s.rsi.toFixed(0)}</span></div>
@@ -2045,7 +2098,7 @@ function renderScreenerGrid(data) {
         <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">R/R</span><span>${rr}R</span></div>
       </div>
       <div id="sc-pattern-${stock.ticker}" style="margin-top:8px;font-size:10px;color:var(--text3);min-height:36px">Loading pattern...</div>
-      <button onclick="screenerSendToPaperTrader('${stock.ticker}',${s.score},${entry},${stop},${target})" style="margin-top:10px;width:100%;padding:8px;background:var(--teal);color:#000;border:none;border-radius:6px;font-size:11px;font-weight:800;cursor:pointer">⚡ SEND TO PAPER TRADER</button>
+      <button id="sc-buy-${stock.ticker}" onclick="screenerSendToPaperTrader('${stock.ticker}',${s.score},${entry},${stop},${target},this)" style="margin-top:10px;width:100%;padding:8px;background:var(--teal);color:#000;border:none;border-radius:6px;font-size:11px;font-weight:800;cursor:pointer">⚡ SEND TO PAPER TRADER</button>
     `;
     card.addEventListener('click', e => {
       if (e.target.tagName === 'BUTTON') return;
@@ -2076,14 +2129,118 @@ async function loadScreenerPattern(ticker, metrics) {
   }
 }
 
-function screenerSendToPaperTrader(ticker, score, entry, stop, target) {
-  const existing = JSON.parse(localStorage.getItem('edgeos_screener_queue') || '[]');
-  const already = existing.find(x => x.ticker === ticker);
-  if (!already) {
-    existing.push({ ticker, score, entry, stop, target, added_at: new Date().toISOString() });
-    localStorage.setItem('edgeos_screener_queue', JSON.stringify(existing));
+// FIX 1: Screener "Send to Paper Trader" — immediate buy, no queue
+async function screenerSendToPaperTrader(ticker, score, entry, stop, target, btnEl) {
+  const acct = pt2GetAccount();
+  if (!acct) { showToast('Paper trader not initialized', 'error'); return; }
+
+  // Prevent double-click
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳ Buying...'; }
+
+  // Check already holding
+  const trades = pt2GetTrades();
+  if (trades.find(t => t.status === 'OPEN' && t.ticker === ticker)) {
+    showToast(`Already holding ${ticker}`, 'info');
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = '⚡ SEND TO PAPER TRADER'; }
+    return;
   }
-  showToast(`${ticker} added to Paper Trader scan queue ✓`, 'success');
+
+  // FIX 2: Get live price via snapshot first
+  let fillBase = entry;
+  let priceSource = 'card';
+  try {
+    const snapResp = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${ticker}?apiKey=${getPolygonKey()}`);
+    if (snapResp.ok) {
+      const snapJson = await snapResp.json();
+      const snap = snapJson?.ticker;
+      const live = snap?.day?.c || snap?.prevDay?.c;
+      if (live && live > 0) { fillBase = live; priceSource = 'snapshot'; }
+    }
+  } catch(e) {}
+  // Also try Finnhub for live price
+  if (priceSource !== 'snapshot' && getFinnhubKey()) {
+    try {
+      const fhResp = await fetch(`https://finnhub.io/api/v1/quote?symbol=${ticker}&token=${getFinnhubKey()}`);
+      if (fhResp.ok) { const fhj = await fhResp.json(); if (fhj.c && fhj.c > 0) { fillBase = fhj.c; priceSource = 'finnhub'; } }
+    } catch(e) {}
+  }
+
+  const fillPrice = parseFloat((fillBase * 1.001).toFixed(2)); // 0.1% slippage
+
+  // Risk sizing: 2% of portfolio, capped at 20% of cash
+  const portfolioValue = acct.cash + trades.filter(t=>t.status==='OPEN').reduce((s,t)=>(s+(t.current_price||t.fill_price)*t.shares),0);
+  const riskDollars   = portfolioValue * 0.02;
+  const riskPerShare  = Math.max(fillPrice - stop, 0.01);
+  let shares = Math.floor(riskDollars / riskPerShare);
+  const maxCost = acct.cash * 0.20;
+  shares = Math.min(shares, Math.floor(maxCost / fillPrice));
+  shares = Math.max(shares, 1);
+
+  const totalCost = parseFloat((shares * fillPrice).toFixed(2));
+  if (totalCost > acct.cash) {
+    showToast(`Insufficient cash — need $${totalCost.toFixed(0)}, have $${acct.cash.toFixed(0)}`, 'error');
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = '⚡ SEND TO PAPER TRADER'; }
+    return;
+  }
+
+  // Get pattern text from card if available
+  const patternEl = document.getElementById(`sc-pattern-${ticker}`);
+  const reasoning = patternEl?.textContent?.replace('Loading pattern...','').trim() || `Screener score ${score} — manual send`;
+
+  const trade = {
+    id: 'pt2_' + Date.now() + '_' + ticker,
+    ticker, status: 'OPEN', side: 'BUY',
+    shares,
+    requested_price: entry,
+    fill_price: fillPrice,
+    slippage_cost: parseFloat((fillPrice - fillBase) * shares).toFixed(2),
+    spread_cost: 0,
+    total_cost: totalCost,
+    buy_date: new Date().toISOString(),
+    buy_date_display: new Date().toLocaleString(),
+    stop_loss: stop,
+    take_profit: target,
+    pattern: 'Screener Send',
+    grade: 'A',
+    confidence: score,
+    ai_reasoning: reasoning,
+    ai_invalidation: `Stop loss at $${stop}`,
+    risk_amount: parseFloat((shares * Math.max(fillPrice - stop, 0)).toFixed(2)),
+    reward_amount: parseFloat((shares * Math.max(target - fillPrice, 0)).toFixed(2)),
+    risk_reward: parseFloat(((target - fillPrice) / Math.max(fillPrice - stop, 0.01)).toFixed(2)),
+    current_price: fillPrice, unrealized_pnl: 0,
+    avg_volume: 5000000,
+    source: 'SCREENER',
+    price_source: priceSource,
+    ai_checkins: [], ai_post_score: null,
+    sell_price: null, sell_date: null, sell_reason: null, realized_pnl: null
+  };
+
+  // Save trade
+  const allTrades = pt2GetTrades();
+  allTrades.push(trade);
+  pt2SaveTrades(allTrades);
+
+  // Deduct cash
+  acct.cash -= totalCost;
+  acct.total_trades = (acct.total_trades || 0) + 1;
+  pt2SaveAccount(acct);
+
+  pt2AddEquityPoint();
+  showToast(`✅ BOUGHT ${shares} ${ticker} @ $${fillPrice.toFixed(2)} | Cost: $${totalCost.toFixed(2)} | Stop: $${stop} | Target: $${target}`, 'success');
+
+  // Update button
+  if (btnEl) {
+    btnEl.textContent = `✅ BOUGHT ${shares} shares — View in Paper Trader`;
+    btnEl.style.background = '#00e5b0';
+    btnEl.disabled = true;
+  }
+
+  // Refresh paper trader if visible
+  if (document.getElementById('tab-papertrader')?.classList.contains('active')) {
+    pt2RenderPositions();
+    pt2UpdateCards();
+  }
 }
 
 function filterScreener(filter, el) {
@@ -2156,8 +2313,31 @@ async function runScreener() {
           } catch(e) {}
         }
 
+        // FIX 2: Fetch live price to patch OHLC last bar before scoring
+        let liveBarPrice = null;
+        let liveBarSource = 'OHLC';
+        // Finnhub quote first (most current)
+        if (getFinnhubKey()) {
+          try {
+            const fhr = await fetch(`https://finnhub.io/api/v1/quote?symbol=${base.ticker}&token=${getFinnhubKey()}`);
+            if (fhr.ok) { const fhj = await fhr.json(); if (fhj.c && fhj.c > 0) { liveBarPrice = fhj.c; liveBarSource = 'Live'; } }
+          } catch(e) {}
+        }
+        // Polygon snapshot fallback
+        if (!liveBarPrice) {
+          try {
+            const sr = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${base.ticker}?apiKey=${getPolygonKey()}`);
+            if (sr.ok) { const sj = await sr.json(); const p = sj?.ticker?.day?.c || sj?.ticker?.prevDay?.c; if (p) { liveBarPrice = p; liveBarSource = 'Snapshot'; } }
+          } catch(e) {}
+        }
+        // Patch last bar's close with live price if we got one
+        if (liveBarPrice && data.results.length > 0) {
+          data.results[data.results.length - 1] = { ...data.results[data.results.length - 1], c: liveBarPrice };
+        }
+
         const metrics = calcWinScore(data.results);
         if (!metrics) { await new Promise(r=>setTimeout(r,1200)); continue; }
+        metrics.priceSource = liveBarSource;
         if (!earningsOk) { metrics.score = Math.max(0, metrics.score - 50); metrics.earningsWarning = true; }
 
         // FIX 4: Extreme mover check — flag or skip dangerous moves
