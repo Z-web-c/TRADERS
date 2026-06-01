@@ -356,13 +356,13 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
       <div class="panel">
         <div class="panel-title">QUICK WATCHLIST</div>
         <div id="watchlist">
-          <div class="watchlist-item" id="wl-SOUN" onclick="loadTicker('SOUN')"><span class="watchlist-ticker">SOUN</span><span class="mono" style="font-size:11px;color:var(--text2)">AI</span></div>
-          <div class="watchlist-item" id="wl-BBAI" onclick="loadTicker('BBAI')"><span class="watchlist-ticker">BBAI</span><span class="mono" style="font-size:11px;color:var(--text2)">AI</span></div>
-          <div class="watchlist-item" id="wl-RXRX" onclick="loadTicker('RXRX')"><span class="watchlist-ticker">RXRX</span><span class="mono" style="font-size:11px;color:var(--text2)">BIO</span></div>
-          <div class="watchlist-item" id="wl-FFIE" onclick="loadTicker('FFIE')"><span class="watchlist-ticker">FFIE</span><span class="mono" style="font-size:11px;color:var(--text2)">EV</span></div>
-          <div class="watchlist-item" id="wl-NKLA" onclick="loadTicker('NKLA')"><span class="watchlist-ticker">NKLA</span><span class="mono" style="font-size:11px;color:var(--text2)">EV</span></div>
-          <div class="watchlist-item" id="wl-MULN" onclick="loadTicker('MULN')"><span class="watchlist-ticker">MULN</span><span class="mono" style="font-size:11px;color:var(--text2)">EV</span></div>
-          <div class="watchlist-item" id="wl-PLTR" onclick="loadTicker('PLTR')"><span class="watchlist-ticker">PLTR</span><span class="mono" style="font-size:11px;color:var(--text2)">TECH</span></div>
+          <div class="watchlist-item" id="wl-NVDA" onclick="loadTicker('NVDA')"><span class="watchlist-ticker">NVDA</span><span class="mono" style="font-size:11px;color:var(--text2)">SEMI</span></div>
+          <div class="watchlist-item" id="wl-AMD"  onclick="loadTicker('AMD')"><span class="watchlist-ticker">AMD</span><span class="mono" style="font-size:11px;color:var(--text2)">SEMI</span></div>
+          <div class="watchlist-item" id="wl-AAPL" onclick="loadTicker('AAPL')"><span class="watchlist-ticker">AAPL</span><span class="mono" style="font-size:11px;color:var(--text2)">TECH</span></div>
+          <div class="watchlist-item" id="wl-MSFT" onclick="loadTicker('MSFT')"><span class="watchlist-ticker">MSFT</span><span class="mono" style="font-size:11px;color:var(--text2)">TECH</span></div>
+          <div class="watchlist-item" id="wl-META" onclick="loadTicker('META')"><span class="watchlist-ticker">META</span><span class="mono" style="font-size:11px;color:var(--text2)">TECH</span></div>
+          <div class="watchlist-item" id="wl-GOOGL"onclick="loadTicker('GOOGL')"><span class="watchlist-ticker">GOOGL</span><span class="mono" style="font-size:11px;color:var(--text2)">TECH</span></div>
+          <div class="watchlist-item" id="wl-PLTR" onclick="loadTicker('PLTR')"><span class="watchlist-ticker">PLTR</span><span class="mono" style="font-size:11px;color:var(--text2)">AI</span></div>
           <div class="watchlist-item" id="wl-TSLA" onclick="loadTicker('TSLA')"><span class="watchlist-ticker">TSLA</span><span class="mono" style="font-size:11px;color:var(--text2)">EV</span></div>
         </div>
       </div>
@@ -943,6 +943,100 @@ function getFinnhubKey() {
   return window.FINNHUB_API_KEY || sessionStorage.getItem('edge_finnhub_key') || '';
 }
 
+// ── FIX 1: Robust JSON parser that strips markdown fences ──
+function parseAIJson(text) {
+  try {
+    let c = (text || '').trim();
+    c = c.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
+    const start = c.indexOf('{');
+    const end   = c.lastIndexOf('}');
+    if (start === -1 || end === -1) throw new Error('No JSON object found');
+    return JSON.parse(c.substring(start, end + 1));
+  } catch(e) {
+    console.error('parseAIJson failed:', e.message, '\nRaw:', text);
+    return null;
+  }
+}
+
+// ── FIX 2 + FIX 3: Unified price fetcher (snapshot → OHLC fallback) ──
+async function fetchCurrentPrice(ticker, polygonKey) {
+  const key = polygonKey || getPolygonKey();
+  if (!key) return null;
+
+  // Priority 1 — snapshot
+  try {
+    const r = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${ticker}?apiKey=${key}`);
+    if (r.ok) {
+      const j = await r.json();
+      const snap = j?.ticker;
+      if (snap) {
+        const current   = snap?.day?.c || snap?.prevDay?.c;
+        const prevClose = snap?.prevDay?.c;
+        if (current && current > 0) {
+          const changePct = prevClose && prevClose > 0 ? ((current - prevClose) / prevClose) * 100 : 0;
+          return {
+            price: current, prev_close: prevClose,
+            today_open: snap?.day?.o, today_high: snap?.day?.h,
+            today_low:  snap?.day?.l, today_volume: snap?.day?.v,
+            change_pct: changePct,
+            source: 'snapshot',
+            timestamp: new Date().toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit' }) + ' ET'
+          };
+        }
+      }
+    }
+  } catch(e) { console.warn(`Snapshot failed for ${ticker}:`, e.message); }
+
+  // Priority 2 — recent OHLC close
+  try {
+    const end   = new Date().toISOString().split('T')[0];
+    const start = new Date(Date.now() - 5*86400000).toISOString().split('T')[0];
+    const r = await fetch(`https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${start}/${end}?adjusted=true&sort=desc&limit=5&apiKey=${key}`);
+    if (r.ok) {
+      const j = await r.json();
+      if (j.results?.length) {
+        const latest = j.results[0], prev = j.results[1];
+        const changePct = prev ? ((latest.c - prev.c) / prev.c) * 100 : 0;
+        return {
+          price: latest.c, prev_close: prev?.c,
+          today_open: latest.o, today_high: latest.h,
+          today_low: latest.l, today_volume: latest.v,
+          change_pct: changePct,
+          source: 'ohlc_fallback',
+          timestamp: 'Previous close'
+        };
+      }
+    }
+  } catch(e) { console.warn(`OHLC fallback failed for ${ticker}:`, e.message); }
+
+  return null;
+}
+
+// ── FIX 4: Extreme mover safety check ──
+function checkExtremeMove(ticker, changePct) {
+  const abs = Math.abs(changePct);
+  if (abs > 50)       return { safe: false, level: 'EXTREME',    message: `⛔ ${ticker} moved ${changePct.toFixed(1)}% today — likely news catalyst. Too dangerous. Skipping.` };
+  if (changePct > 30) return { safe: false, level: 'DANGEROUS',  message: `⛔ ${ticker} already up ${changePct.toFixed(1)}% today. Do not chase. Skipping.` };
+  if (changePct < -15)return { safe: false, level: 'DANGEROUS',  message: `⛔ ${ticker} down ${changePct.toFixed(1)}% today. Falling knife. Skipping.` };
+  if (abs > 20)       return { safe: true,  level: 'WARNING',    message: `⚠ ${ticker} moved ${changePct.toFixed(1)}% today. Elevated risk — extra scrutiny applied.` };
+  return { safe: true, level: 'NORMAL', message: null };
+}
+
+// ── FIX 5: Master watchlist (replaces all legacy micro-cap lists) ──
+const MASTER_WATCHLIST = [
+  'NVDA','AMD','AAPL','MSFT','GOOGL','META','AMZN','TSLA','AVGO','ARM',
+  'PLTR','CRM','NOW','NFLX','UBER','SHOP','ORCL','ADBE','SMCI','TSM',
+  'SPY','QQQ','IWM'
+];
+
+// Freshness badge HTML helper
+function priceFreshnessBadge(source, timestamp) {
+  if (!source) return '<span style="font-size:9px;color:var(--red)">⚠ Price unavailable</span>';
+  if (source === 'snapshot') return `<span style="font-size:9px;color:var(--teal)">● Live · ${timestamp||''}</span>`;
+  return '<span style="font-size:9px;color:var(--yellow)">⚠ Prev close · May be delayed</span>';
+}
+
+
 async function callClaude(systemPrompt, userMessage, maxTokens = 2000) {
   const key = getApiKey();
   if (!key) { showApiModal(); throw new Error('No API key'); }
@@ -1261,7 +1355,7 @@ async function buildPriceStory(ticker, closes, dates) {
 async function fetchWatchlistPrices() {
   const key = getPolygonKey();
   if (!key) return;
-  const tickers = ['SOUN','BBAI','RXRX','FFIE','NKLA','MULN','PLTR','TSLA'];
+  const tickers = ['NVDA','AMD','AAPL','MSFT','META','GOOGL','PLTR','TSLA'];
   for (const t of tickers) {
     try {
       const quote = await fetchPolygonQuote(t);
@@ -1343,7 +1437,7 @@ function switchSeg(prefix, idx, el) {
 // ============================================================
 // TAB 1: PROJECTION ENGINE
 // ============================================================
-const PROJ_SYSTEM = `You are a professional quantitative analyst, market strategist, and institutional trader managing a $100 million portfolio. Your job is NOT to predict the future. Your job is to analyze historical probabilities, identify risk, and determine whether a trade has a statistical edge. You specialize in small-cap and microcap volatile stocks that can make explosive moves of 20-200% in short periods. Analyze: Bull case, Bear case, Neutral case, Historical reliability, Probability assessment, Risk-to-reward profile, Trade location, Key invalidation levels, Key confirmation levels. For small-cap and volatile stocks, ensure projections reflect realistic explosive moves (e.g., +40-150% bull case, -30-60% bear case). Respond ONLY with valid JSON — no markdown, no explanation outside the JSON.`;
+const PROJ_SYSTEM = `You are a professional quantitative analyst, market strategist, and institutional trader managing a $100 million portfolio. Your job is NOT to predict the future. Your job is to analyze historical probabilities, identify risk, and determine whether a trade has a statistical edge. Analyze: Bull case, Bear case, Neutral case, Historical reliability, Probability assessment, Risk-to-reward profile, Trade location, Key invalidation levels, Key confirmation levels. CRITICAL: Respond with raw JSON only. No markdown. No code blocks. No backticks. Start your response with { and end with }. Nothing before the opening brace, nothing after the closing brace.`;
 
 const DEEP_ANALYSIS_SYSTEM = `You are a professional quantitative analyst, market strategist, and institutional trader managing a $100 million portfolio. Your job is NOT to predict the future. Your job is to analyze historical probabilities, identify risk, and determine whether a trade has a statistical edge. You specialize in small-cap and microcap volatile stocks. Analyze: Bull case, Bear case, Neutral case, Historical reliability, Probability assessment, Risk-to-reward profile, Trade location, Key invalidation levels, Key confirmation levels. Output using these exact sections: ## Executive Summary / ## Historical Pattern Analysis / ## Probability Assessment / ## Risk Factors / ## Institutional Trade Plan / ## Entry Zone / ## Stop Loss Zone / ## Profit Targets / ## Confidence Score (1-10) / ## Final Verdict. Only use statistical reasoning. Never assume the projection is guaranteed.`;
 
@@ -1424,6 +1518,27 @@ async function runProjection() {
   };
   renderProjChart(chartData, priceData, polygonError);
 
+  // FIX 4 + FIX 6: Show extreme move banner and price freshness in projection engine
+  const projBanner = document.getElementById('projExtremeBanner') || (() => {
+    const el = document.createElement('div');
+    el.id = 'projExtremeBanner';
+    el.style.cssText = 'display:none;margin:8px 0;padding:12px 16px;background:rgba(255,61,90,0.12);border:1px solid var(--red);border-radius:8px;font-size:12px;color:var(--red);font-weight:700';
+    document.getElementById('projResults')?.prepend(el);
+    return el;
+  })();
+  if (priceData && priceData.closes.length >= 2) {
+    const latestClose = priceData.closes[priceData.closes.length - 1];
+    const prevClose   = priceData.closes[priceData.closes.length - 2];
+    const projChgPct  = ((latestClose - prevClose) / prevClose) * 100;
+    const projMove    = checkExtremeMove(ticker, projChgPct);
+    if (projMove.level === 'EXTREME' || projMove.level === 'DANGEROUS') {
+      projBanner.textContent = `⚠ EXTREME MOVE DETECTED — ${ticker} is ${projChgPct>=0?'+':''}${projChgPct.toFixed(1)}% today. This is a news catalyst play. Historical patterns DO NOT apply. Our model's analysis is unreliable for this move. Trade with extreme caution or avoid entirely.`;
+      projBanner.style.display = 'block';
+    } else {
+      projBanner.style.display = 'none';
+    }
+  }
+
   // ── STEP 4: Fetch real company name + Claude analysis (text only) ─────────
   // BUG 7: fetch real company name from Polygon reference
   let companyName = ticker;
@@ -1457,7 +1572,7 @@ Return ONLY a JSON object (no markdown):
 }`;
 
     const raw = await callClaude(PROJ_SYSTEM, userMsg, 800);
-    const data = JSON.parse(stripFences(raw));
+    const data = parseAIJson(raw);
 
     // Real stats always win — Claude only provides reasoning text
     data.name = companyName;
@@ -1905,7 +2020,9 @@ function renderScreenerGrid(data) {
     card.setAttribute('data-score', s.score);
     card.setAttribute('data-pattern', s.patternCat);
     card.setAttribute('data-volratio', s.volRatio.toFixed(2));
+    const extremeBadge = s.extremeMover ? `<div style="font-size:9px;color:var(--red);font-weight:700;margin-bottom:4px">⚠ EXTREME MOVER</div>` : '';
     card.innerHTML = `
+      ${extremeBadge}
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:2px">
         <div class="sc-ticker">${stock.ticker}</div>
         <span class="signal signal-${badgeCls}">${badgeText}</span>
@@ -1915,7 +2032,7 @@ function renderScreenerGrid(data) {
         <div style="font-size:42px;font-weight:900;color:${sl.color};line-height:1">${s.score}</div>
         <div style="font-size:9px;color:${sl.color};font-weight:800;letter-spacing:1px">${sl.text}</div>
       </div>
-      <div class="sc-row"><span class="sc-meta">Price</span><span class="sc-val">$${s.cur.toFixed(2)}</span></div>
+      <div class="sc-row"><span class="sc-meta">Price</span><span class="sc-val">$${s.cur.toFixed(2)} <span style="font-size:8px;color:var(--text3)">${s.cur>0?'OHLC':''}</span></span></div>
       <div class="sc-row"><span class="sc-meta">Today</span><span class="sc-val" style="color:${chgColor}">${chgSign}${s.todayChg.toFixed(2)}%</span></div>
       <div class="sc-row"><span class="sc-meta">Volume</span><span class="sc-val" style="color:${s.volRatio>1.5?'var(--teal)':'inherit'}">${s.volRatio.toFixed(2)}x avg</span></div>
       <div class="sc-row"><span class="sc-meta">RSI(14)</span><span class="sc-val" style="color:${s.rsi>70?'var(--red)':s.rsi>50?'var(--teal)':'inherit'}">${s.rsi.toFixed(0)}</span></div>
@@ -2022,11 +2139,11 @@ async function runScreener() {
         console.log(`${base.ticker} status:`, resp.status);
         if (!resp.ok) {
           if (resp.status === 429) { await new Promise(r=>setTimeout(r,2000)); }
-          await new Promise(r=>setTimeout(r,500)); continue;
+          await new Promise(r=>setTimeout(r,1200)); continue;
         }
         const data = await resp.json();
         console.log(`${base.ticker} bars:`, data.results?.length);
-        if (!data.results || data.results.length < 20) { await new Promise(r=>setTimeout(r,500)); continue; }
+        if (!data.results || data.results.length < 20) { await new Promise(r=>setTimeout(r,1200)); continue; }
 
         // Check earnings (skip if within 7 days)
         let earningsOk = true;
@@ -2040,8 +2157,18 @@ async function runScreener() {
         }
 
         const metrics = calcWinScore(data.results);
-        if (!metrics) { await new Promise(r=>setTimeout(r,500)); continue; }
+        if (!metrics) { await new Promise(r=>setTimeout(r,1200)); continue; }
         if (!earningsOk) { metrics.score = Math.max(0, metrics.score - 50); metrics.earningsWarning = true; }
+
+        // FIX 4: Extreme mover check — flag or skip dangerous moves
+        const moveCheck = checkExtremeMove(base.ticker, metrics.todayChg);
+        if (!moveCheck.safe) {
+          metrics.score = 0; // force below threshold
+          metrics.extremeMover = moveCheck.message;
+        } else if (moveCheck.level === 'WARNING') {
+          metrics.score = Math.max(0, metrics.score - 15);
+          metrics.extremeMover = moveCheck.message;
+        }
 
         // Fetch news sentiment
         if (getFinnhubKey()) {
@@ -2060,7 +2187,7 @@ async function runScreener() {
           screenerData.push({ ...base, _metrics: metrics });
         }
       } catch(e) { /* skip silently */ }
-      await new Promise(r=>setTimeout(r,500));
+      await new Promise(r=>setTimeout(r,1200));
     }
 
     // Sort by score
@@ -2506,7 +2633,7 @@ async function refreshPremarketData() {
   // Pre-market gaps from Polygon
   try {
     const polyKey = getPolygonKey();
-    const watchTickers = ['SOUN','BBAI','RXRX','FFIE','NKLA','MULN','TNXP','HOLO','GOVX','WKHS'];
+    const watchTickers = ['NVDA','AMD','AAPL','MSFT','META','GOOGL','AMZN','TSLA','AVGO','PLTR'];
     if (polyKey) {
       const results = await Promise.allSettled(watchTickers.map(t => fetchPolygonQuote(t)));
       const gaps = [];
@@ -2534,12 +2661,12 @@ async function refreshPremarketData() {
 
   // Sector heat map
   const sectors = [
-    { name: 'AI/TECH', tickers: ['SOUN','BBAI'], color: 'var(--blue)' },
-    { name: 'BIOTECH', tickers: ['RXRX','TNXP'], color: 'var(--purple)' },
-    { name: 'EV/GREEN', tickers: ['FFIE','NKLA','MULN'], color: 'var(--teal)' },
-    { name: 'ENERGY', tickers: ['WKHS'], color: 'var(--yellow)' },
-    { name: 'HOLO/AR', tickers: ['HOLO'], color: 'var(--teal2)' },
-    { name: 'MICRO CAP', tickers: ['AITX','GOVX'], color: '#a855f7' },
+    { name: 'MEGA TECH',  tickers: ['NVDA','AMD','AAPL','MSFT'],   color: 'var(--blue)' },
+    { name: 'FAANG+',     tickers: ['GOOGL','META','AMZN','NFLX'], color: 'var(--purple)' },
+    { name: 'GROWTH',     tickers: ['PLTR','CRM','NOW','SHOP'],    color: 'var(--teal)' },
+    { name: 'SEMI/HW',    tickers: ['AVGO','ARM','SMCI','TSM'],    color: 'var(--yellow)' },
+    { name: 'ETFs',       tickers: ['SPY','QQQ','IWM'],            color: 'var(--teal2)' },
+    { name: 'EV/MOBILITY',tickers: ['TSLA','UBER'],                color: '#a855f7' },
   ];
   const sectorMap = document.getElementById('pmSectorMap');
   if (sectorMap) {
@@ -2570,7 +2697,7 @@ async function refreshPremarketData() {
     const finnKey = getFinnhubKey();
     if (finnKey) {
       const newsItems = [];
-      for (const t of ['SOUN','BBAI','RXRX','FFIE','MULN']) {
+      for (const t of ['NVDA','AMD','AAPL','MSFT','META','GOOGL','PLTR','TSLA']) {
         try {
           const res = await fetch(`https://finnhub.io/api/v1/company-news?symbol=${t}&from=${new Date(Date.now()-86400000*2).toISOString().split('T')[0]}&to=${new Date().toISOString().split('T')[0]}&token=${finnKey}`);
           const arr = await res.json();
@@ -3093,25 +3220,8 @@ function pt2ResetAccount() {
 // --- FETCH CURRENT PRICE ---
 // FIX 2: Use OHLC close + snapshot fallback; never use paid /v2/last/trade/ endpoint
 async function pt2FetchPrice(ticker) {
-  const key = getPolygonKey();
-  if (!key) return null;
-  // Try snapshot for live price
-  try {
-    const r = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${ticker}?apiKey=${key}`);
-    if (r.ok) {
-      const j = await r.json();
-      const p = j?.ticker?.day?.c || j?.ticker?.lastTrade?.p || j?.ticker?.prevDay?.c;
-      if (p) return parseFloat(p);
-    }
-  } catch(e) {}
-  // Fallback: recent OHLC close
-  try {
-    const toDate = new Date().toISOString().slice(0,10);
-    const fromDate = new Date(Date.now()-5*86400000).toISOString().slice(0,10);
-    const r = await fetch(`https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${fromDate}/${toDate}?adjusted=true&sort=desc&limit=3&apiKey=${key}`);
-    if (r.ok) { const j = await r.json(); if (j.results?.length) return j.results[0].c; }
-  } catch(e) {}
-  return null;
+  const result = await fetchCurrentPrice(ticker, getPolygonKey());
+  return result ? result.price : null;
 }
 
 // --- SLIPPAGE ---
@@ -3218,7 +3328,7 @@ async function pt2ScoreTrade(tradeId) {
   if (!t) return;
   try {
     const raw = await callClaude(
-      'You are a trading AI grading your own performance. Respond ONLY with valid JSON, no markdown.',
+      'You are a trading AI grading your own performance. CRITICAL: Respond with raw JSON only. No markdown. No code blocks. No backticks. Start your response with { and end with }. Nothing before { or after }.',
       `Grade your prediction on this trade:
 
 ORIGINAL: Pattern: ${t.pattern} (Grade ${t.grade}), Confidence: ${t.confidence}%, Entry: $${t.fill_price}, Stop: $${t.stop_loss}, Target: $${t.take_profit}
@@ -3226,10 +3336,12 @@ Thesis: ${t.ai_reasoning}
 
 OUTCOME: Exit: $${t.sell_price}, P&L: $${t.realized_pnl} (${t.realized_pnl_pct}%), Days: ${t.days_held}, R: ${t.achieved_rr}R, Reason: ${t.sell_reason}
 
-{"grade":"A/B/C/D/F","result":"CORRECT/PARTIAL/WRONG","what_worked":"...","what_missed":"...","lesson":"one key lesson","calibration":"was confidence accurate?"}`,
+{"grade":"A/B/C/D/F","result":"CORRECT/PARTIAL/WRONG","what_worked":"...","what_missed":"...","lesson":"one key lesson","calibration":"was confidence accurate?"}
+
+Raw JSON only. Start with {. No backticks.`,
       400
     );
-    const score = JSON.parse(raw);
+    const score = parseAIJson(raw);
     const allTrades = pt2GetTrades();
     const idx = allTrades.findIndex(tr => tr.id === tradeId);
     if (idx !== -1) { allTrades[idx].ai_post_score = score; pt2SaveTrades(allTrades); }
@@ -3310,16 +3422,18 @@ async function pt2DailyCheckin(tradeId, currentPrice) {
     const daysHeld = Math.floor((Date.now() - new Date(t.buy_date).getTime()) / 86400000);
     const unrealPnl = (currentPrice - t.fill_price) * t.shares;
     const raw = await callClaude(
-      'You are a trade monitor AI. Respond ONLY with valid JSON, no markdown.',
+      'You are a trade monitor AI. CRITICAL: Respond with raw JSON only. No markdown. No code blocks. No backticks. Start your response with { and end with }.',
       `Check-in on ${t.ticker} bought at $${t.fill_price} on ${t.buy_date_display||t.buy_date}.
 Original thesis: ${t.ai_reasoning}
 Invalidation: ${t.ai_invalidation}
 Current price: $${currentPrice.toFixed(2)}, P&L: $${unrealPnl.toFixed(2)}, Days held: ${daysHeld}
 Stop: $${t.stop_loss}, Target: $${t.take_profit}
-{"status":"ON_TRACK/WARNING/EXIT/TARGET_NEAR","action":"HOLD/TIGHTEN_STOP/SELL","assessment":"one sentence","new_stop":null_or_number,"updated_confidence":0-100}`,
+{"status":"ON_TRACK/WARNING/EXIT/TARGET_NEAR","action":"HOLD/TIGHTEN_STOP/SELL","assessment":"one sentence","new_stop":null_or_number,"updated_confidence":0-100}
+
+Raw JSON only. Start with {. No backticks.`,
       300
     );
-    const result = JSON.parse(raw);
+    const result = parseAIJson(raw);
     const checkin = { date: new Date().toISOString().slice(0,10), price_at_checkin: currentPrice, ...result };
 
     const allTrades = pt2GetTrades();
@@ -3382,10 +3496,10 @@ async function pt2RunScan() {
       if (candidates.length > 0) pt2AddLog(`📋 Using ${candidates.length} tickers from screener results`, 'info');
     } catch(e) {}
   }
-  // 3. Default high-quality watchlist
+  // 3. Default — use MASTER_WATCHLIST
   if (candidates.length === 0) {
-    candidates = ['NVDA','AMD','AAPL','MSFT','META','GOOGL','AMZN','AVGO','PLTR','ARM','TSLA','SPY','QQQ'];
-    pt2AddLog('ℹ No screener results — using high-quality default watchlist', 'info');
+    candidates = [...MASTER_WATCHLIST];
+    pt2AddLog('ℹ No screener results — using master watchlist', 'info');
   }
   pt2AddLog(`🔍 Starting AI scan of ${candidates.length} candidates...`, 'scan');
 
@@ -3413,99 +3527,117 @@ async function pt2RunScan() {
 
         pt2AddLog(`🔍 Scanning ${ticker}...`, 'scan');
 
-        // Exact working Polygon URL format
-        const endDate = new Date().toISOString().split('T')[0];
-        const startDate = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+        // FIX 7: Exact OHLC URL format, 90-day range, detailed error logging
+        const endDate   = new Date().toISOString().split('T')[0];
+        const startDate = new Date(Date.now() - 90*24*60*60*1000).toISOString().split('T')[0];
         const polygonKey = getPolygonKey();
         const ohlcUrl = `https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${startDate}/${endDate}?adjusted=true&sort=asc&limit=120&apiKey=${polygonKey}`;
-        console.log(`Fetching ${ticker}:`, ohlcUrl.replace(polygonKey, 'KEY_HIDDEN'));
+        console.log(`Fetching ${ticker}:`, ohlcUrl.replace(polygonKey, 'KEY'));
 
         let ohlcResp;
-        try { ohlcResp = await fetch(ohlcUrl); } catch(fetchErr) { pt2AddLog(`⚠ ${ticker} — OHLC network error: ${fetchErr.message}`, 'warn'); skipped++; await new Promise(r=>setTimeout(r,800)); continue; }
+        try { ohlcResp = await fetch(ohlcUrl); } catch(fetchErr) { pt2AddLog(`⚠ ${ticker} — OHLC network error: ${fetchErr.message}`, 'warn'); skipped++; await new Promise(r=>setTimeout(r,1200)); continue; }
 
         console.log(`Response status:`, ohlcResp.status);
 
         if (!ohlcResp.ok) {
           if (ohlcResp.status === 429) {
-            pt2AddLog(`⏳ ${ticker} — Rate limit (429) — waiting 2s...`, 'warn');
-            await new Promise(r=>setTimeout(r,2000));
-            skipped++; continue;
+            pt2AddLog(`⏳ ${ticker} — Rate limited (429). Waiting 3s...`, 'warn');
+            await new Promise(r=>setTimeout(r,3000)); skipped++; continue;
           }
           if (ohlcResp.status === 403) {
-            pt2AddLog(`🔑 OHLC 403 Forbidden — check your Polygon API key`, 'error');
+            pt2AddLog(`❌ API key rejected (403). Check your Polygon key.`, 'error');
             skipped++; break;
           }
           let errBody = '';
           try { const ej = await ohlcResp.json(); errBody = ej.error || ej.message || JSON.stringify(ej).slice(0,120); } catch(e) {}
           pt2AddLog(`⚠ ${ticker} — OHLC HTTP ${ohlcResp.status}: ${errBody}`, 'warn');
-          skipped++; await new Promise(r=>setTimeout(r,800)); continue;
+          skipped++; await new Promise(r=>setTimeout(r,1200)); continue;
         }
 
         const ohlcJson = await ohlcResp.json();
         console.log(`Results count:`, ohlcJson.results?.length, 'status:', ohlcJson.status);
 
-        if (!ohlcJson.results || ohlcJson.results.length < 20) {
-          pt2AddLog(`⏭ ${ticker} — SKIP: only ${ohlcJson.results?.length||0} bars (need 20+), Polygon status: ${ohlcJson.status||'?'}`, 'skip');
-          skipped++; await new Promise(r=>setTimeout(r,800)); continue;
+        if (!ohlcJson.results || ohlcJson.results.length < 10) {
+          pt2AddLog(`⚠ ${ticker} — Only ${ohlcJson.results?.length||0} bars returned (need 10+). Skipping. Raw: ${JSON.stringify(ohlcJson).slice(0,200)}`, 'warn');
+          skipped++; await new Promise(r=>setTimeout(r,1200)); continue;
         }
+
+        pt2AddLog(`✅ ${ticker} — ${ohlcJson.results.length} bars loaded. Latest close: $${ohlcJson.results[ohlcJson.results.length-1].c}`, 'info');
 
         const bars = ohlcJson.results;
         const closes = bars.map(b => b.c);
-        const vols = bars.map(b => b.v);
-        // Use last bar's close — works even if today's bar hasn't appeared yet
-        const current_price_ohlc = closes[closes.length - 1];
-        const currentPrice = current_price_ohlc;
-      const ema9 = pt2EMA(closes.slice(-9), 9);
-      const ema21 = pt2EMA(closes.slice(-21), 21);
-      const rsi14 = pt2RSI(closes);
-      const avgVol20 = vols.slice(-20).reduce((a,b) => a+b, 0) / 20;
-      const volRatio = vols[vols.length-1] / avgVol20;
-      const high52w = Math.max(...bars.map(b => b.h));
-      const pctFromHigh = ((currentPrice - high52w) / high52w) * 100;
+        const vols   = bars.map(b => b.v);
 
-      // Liquidity check
-      if (avgVol20 < 100000) { pt2AddLog(`❌ ${ticker} — REJECT: insufficient liquidity (${(avgVol20/1000).toFixed(0)}K avg vol)`, 'warn'); skipped++; await new Promise(r=>setTimeout(r,800)); continue; }
+        // FIX 2: Fetch real current price via snapshot → OHLC fallback
+        const priceResult = await fetchCurrentPrice(ticker, polygonKey);
+        const currentPrice = priceResult ? priceResult.price : closes[closes.length - 1];
+        const changePct    = priceResult ? priceResult.change_pct : 0;
 
-      pt2AddLog(`📊 ${ticker} — $${currentPrice.toFixed(2)} | RSI:${rsi14.toFixed(0)} | EMA9:$${ema9.toFixed(2)} | EMA21:$${ema21.toFixed(2)} | Vol:${volRatio.toFixed(2)}x`, 'info');
+        // FIX 4: Extreme mover check — run before any analysis
+        const moveCheck = checkExtremeMove(ticker, changePct);
+        if (!moveCheck.safe) {
+          pt2AddLog(moveCheck.message, 'warn'); skipped++;
+          await new Promise(r=>setTimeout(r,1200)); continue;
+        }
+        if (moveCheck.level === 'WARNING') {
+          pt2AddLog(moveCheck.message, 'warn');
+        }
+        const requiredConfidence = moveCheck.level === 'WARNING' ? 80 : minConf;
 
-      // Fetch news
-      let newsHeadlines = [];
-      if (getFinnhubKey()) {
+        const ema9   = pt2EMA(closes.slice(-9), 9);
+        const ema21  = pt2EMA(closes.slice(-21), 21);
+        const rsi14  = pt2RSI(closes);
+        const avgVol20 = vols.slice(-20).reduce((a,b)=>a+b,0) / 20;
+        const volRatio = vols[vols.length-1] / Math.max(avgVol20, 1);
+        const high52w  = Math.max(...bars.map(b => b.h));
+        const pctFromHigh = ((currentPrice - high52w) / high52w) * 100;
+
+        // Liquidity check
+        if (avgVol20 < 100000) { pt2AddLog(`❌ ${ticker} — REJECT: insufficient liquidity (${(avgVol20/1000).toFixed(0)}K avg vol)`, 'warn'); skipped++; await new Promise(r=>setTimeout(r,1200)); continue; }
+
+        const freshTag = priceResult ? (priceResult.source === 'snapshot' ? `Live·${priceResult.timestamp}` : 'Prev close') : 'OHLC';
+        pt2AddLog(`📊 ${ticker} — $${currentPrice.toFixed(2)} [${freshTag}] | RSI:${rsi14.toFixed(0)} | EMA9:$${ema9.toFixed(2)} | EMA21:$${ema21.toFixed(2)} | Vol:${volRatio.toFixed(2)}x | Today:${changePct>=0?'+':''}${changePct.toFixed(2)}%`, 'info');
+
+        // Fetch news
+        let newsHeadlines = [];
+        if (getFinnhubKey()) {
+          try {
+            const nTo   = new Date().toISOString().split('T')[0];
+            const nFrom = new Date(Date.now()-7*86400000).toISOString().split('T')[0];
+            const nResp = await fetch(`https://finnhub.io/api/v1/company-news?symbol=${ticker}&from=${nFrom}&to=${nTo}&token=${getFinnhubKey()}`);
+            if (nResp.ok) { const nj = await nResp.json(); newsHeadlines = (nj||[]).slice(0,5).map(n => n.headline||''); }
+          } catch(e2) {}
+        }
+
+        // Earnings check
+        let earningsWarning = 'No earnings within 5 days';
+        if (getFinnhubKey()) {
+          try {
+            const eFrom   = new Date().toISOString().split('T')[0];
+            const eFuture = new Date(Date.now()+5*86400000).toISOString().split('T')[0];
+            const eResp = await fetch(`https://finnhub.io/api/v1/calendar/earnings?from=${eFrom}&to=${eFuture}&token=${getFinnhubKey()}`);
+            if (eResp.ok) { const ej = await eResp.json(); if ((ej.earningsCalendar||[]).find(e=>e.symbol===ticker)) earningsWarning = `⚠ EARNINGS WITHIN 5 DAYS`; }
+          } catch(e2) {}
+        }
+
+        if (earningsWarning.includes('EARNINGS')) {
+          pt2AddLog(`⏭ ${ticker} — SKIP: ${earningsWarning}`, 'warn'); skipped++;
+          await new Promise(r=>setTimeout(r,1200)); continue;
+        }
+
+        // Claude AI decision
+        const portfolioValue = acct.cash + openTrades.reduce((s,t) => s + t.shares*(t.current_price||t.fill_price), 0);
+        const maxRisk = portfolioValue * (parseInt(document.getElementById('pt2Risk')?.value||'2') / 100);
+        const last20  = bars.slice(-20).map(b => ({ d: new Date(b.t).toISOString().slice(0,10), o: b.o, h: b.h, l: b.l, c: b.c, v: Math.round(b.v/1000)+'K' }));
+
+        let decision;
         try {
-          const nFrom = fmtDate(new Date(today - 7*86400000));
-          const nResp = await fetch(`https://finnhub.io/api/v1/company-news?symbol=${ticker}&from=${nFrom}&to=${fmtDate(today)}&token=${getFinnhubKey()}`);
-          if (nResp.ok) { const nj = await nResp.json(); newsHeadlines = (nj||[]).slice(0,5).map(n => n.headline||''); }
-        } catch(e2) {}
-      }
-
-      // Earnings check
-      let earningsWarning = 'No earnings within 5 days';
-      if (getFinnhubKey()) {
-        try {
-          const eFuture = fmtDate(new Date(today.getTime() + 5*86400000));
-          const eResp = await fetch(`https://finnhub.io/api/v1/calendar/earnings?from=${fmtDate(today)}&to=${eFuture}&token=${getFinnhubKey()}`);
-          if (eResp.ok) { const ej = await eResp.json(); if ((ej.earningsCalendar||[]).find(e => e.symbol === ticker)) earningsWarning = `⚠ EARNINGS WITHIN 5 DAYS`; }
-        } catch(e2) {}
-      }
-
-      if (earningsWarning.includes('EARNINGS')) {
-        pt2AddLog(`⏭ ${ticker} — SKIP: ${earningsWarning}`, 'warn'); skipped++;
-        await new Promise(r=>setTimeout(r,800)); continue;
-      }
-
-      // Claude AI decision
-      const portfolioValue = acct.cash + openTrades.reduce((s,t) => s + t.shares*(t.current_price||t.fill_price), 0);
-      const maxRisk = portfolioValue * (parseInt(document.getElementById('pt2Risk')?.value||'2') / 100);
-      const last20 = bars.slice(-20).map(b => ({ d: new Date(b.t).toISOString().slice(0,10), o: b.o, h: b.h, l: b.l, c: b.c, v: Math.round(b.v/1000)+'K' }));
-
-      let decision;
-      try {
-        const raw = await callClaude(
-          `You are an expert swing trader and the autonomous trading brain of EDGE//OS paper trading system. You analyze real stock data and decide whether to buy for a simulated $100,000 paper trading account.
+          const raw = await callClaude(
+            `You are an expert swing trader and the autonomous trading brain of EDGE//OS paper trading system. You analyze real stock data and decide whether to buy for a simulated $100,000 paper trading account.
 
 Your strict trading rules:
 - Only buy textbook A or B grade technical patterns
-- Minimum 2:1 risk to reward ratio required  
+- Minimum 2:1 risk to reward ratio required
 - Only buy stocks with RSI between 35 and 72
 - Only buy if current price is ABOVE the 21 EMA (uptrend)
 - Volume on recent move must be above average (ratio > 1.2)
@@ -3514,8 +3646,8 @@ Your strict trading rules:
 - Hold target: 3-10 trading days
 
 Be selective. Skip mediocre setups. Only take high conviction trades.
-ALWAYS respond with valid JSON only. No markdown. No text outside the JSON.`,
-          `Analyze ${ticker} for a paper trade.
+CRITICAL: Respond with raw JSON only. No markdown. No code blocks. No backticks. No explanation outside the JSON. Start your response with { and end with }. Nothing before the opening brace, nothing after the closing brace.`,
+            `Analyze ${ticker} for a paper trade.
 
 Account: $${portfolioValue.toFixed(0)} total | $${acct.cash.toFixed(0)} cash | ${openTrades.length}/${maxPos} positions | Max risk: $${maxRisk.toFixed(0)}
 
@@ -3523,113 +3655,116 @@ Technical:
 Current price: $${currentPrice.toFixed(2)}
 9 EMA: $${ema9.toFixed(2)} | 21 EMA: $${ema21.toFixed(2)} | RSI(14): ${rsi14.toFixed(1)}
 Volume ratio: ${volRatio.toFixed(2)}x | 52w High: $${high52w.toFixed(2)} (${pctFromHigh.toFixed(1)}% away)
+Today change: ${changePct>=0?'+':''}${changePct.toFixed(2)}%
 
 Last 20 OHLC bars: ${JSON.stringify(last20)}
 
 News: ${newsHeadlines.length > 0 ? newsHeadlines.join(' | ') : 'No recent news'}
 Earnings: ${earningsWarning}
 
-{"action":"BUY or SKIP","ticker":"${ticker}","shares":0,"entry_price":0,"stop_loss":0,"take_profit":0,"pattern":"","grade":"A/B/C","confidence":0,"reasoning":"","invalidation":"","risk_amount":0,"reward_amount":0,"risk_reward":0,"skip_reason":null}`,
-          700
-        );
-        decision = JSON.parse(raw);
+{"action":"BUY or SKIP","ticker":"${ticker}","shares":0,"entry_price":0,"stop_loss":0,"take_profit":0,"pattern":"","grade":"A/B/C","confidence":0,"reasoning":"","invalidation":"","risk_amount":0,"reward_amount":0,"risk_reward":0,"skip_reason":null}
+
+Raw JSON only. Start with {. No backticks.`,
+            700
+          );
+          decision = parseAIJson(raw);
+          if (!decision) throw new Error('parseAIJson returned null');
+        } catch(e) {
+          pt2AddLog(`⚠ ${ticker} — AI parse error: ${e.message?.slice(0,80)}`, 'warn'); skipped++;
+          await new Promise(r=>setTimeout(r,1200)); continue;
+        }
+
+        if (decision.action !== 'BUY') {
+          pt2AddLog(`⏭ ${ticker} — SKIP: ${decision.skip_reason||'AI decided to skip'}`, 'skip'); skipped++;
+          await new Promise(r=>setTimeout(r,1200)); continue;
+        }
+
+        pt2AddLog(`🤖 ${ticker} — BUY signal | ${decision.pattern} | Grade ${decision.grade} | ${decision.confidence}% conf | Entry $${decision.entry_price} | Stop $${decision.stop_loss} | Target $${decision.take_profit}`, 'buy');
+
+        // Risk checks — relaxed pass allows C grades and wider RSI
+        const effectiveMinConf = relaxed ? Math.min(requiredConfidence, 55) : requiredConfidence;
+        const checks = {
+          good_grade:    relaxed ? ['A','B','C'].includes(decision.grade) : ['A','B'].includes(decision.grade),
+          confidence_ok: decision.confidence >= effectiveMinConf,
+          rr_ok:         decision.risk_reward >= 2.0,
+          positions_ok:  openTrades.length < maxPos,
+          risk_ok:       decision.risk_amount <= maxRisk,
+          cash_ok:       decision.shares * decision.entry_price <= acct.cash,
+          not_held:      !openTrades.find(p => p.ticker === ticker),
+          rsi_ok:        relaxed ? (rsi14 >= 30 && rsi14 <= 78) : (rsi14 >= 35 && rsi14 <= 72),
+          trend_ok:      currentPrice > ema21
+        };
+
+        let allPass = true;
+        for (const [k, v] of Object.entries(checks)) {
+          if (v) pt2AddLog(`  ✅ PASS — ${k}`, 'info');
+          else { pt2AddLog(`  ❌ FAIL — ${k}`, 'warn'); allPass = false; }
+        }
+
+        if (!allPass) { skipped++; await new Promise(r=>setTimeout(r,1200)); continue; }
+
+        // Use snapshot price for fill, fall back to OHLC last close
+        const fillBase  = priceResult?.price || closes[closes.length-1] || decision.entry_price;
+        const fillPrice = pt2Slippage(fillBase, avgVol20, true);
+        const spreadCost  = decision.shares * fillPrice * 0.0005;
+        const totalCost   = decision.shares * fillPrice + spreadCost;
+        const slippageCost = (fillPrice - fillBase) * decision.shares;
+
+        if (totalCost > acct.cash) { pt2AddLog(`❌ ${ticker} — INSUFFICIENT CASH ($${totalCost.toFixed(0)} needed, $${acct.cash.toFixed(0)} available)`, 'warn'); skipped++; await new Promise(r=>setTimeout(r,1200)); continue; }
+
+        const maxSharesByLiq = Math.floor(avgVol20 * 0.005);
+        const finalShares = Math.min(decision.shares, maxSharesByLiq);
+        if (finalShares < decision.shares) pt2AddLog(`📉 ${ticker} — shares reduced from ${decision.shares} to ${finalShares} (liquidity limit)`, 'warn');
+
+        const trade = {
+          id: 'pt2_' + Date.now() + '_' + ticker,
+          ticker, status: 'OPEN', side: 'BUY',
+          shares: finalShares,
+          requested_price: parseFloat(decision.entry_price.toFixed(2)),
+          fill_price:      parseFloat(fillPrice.toFixed(2)),
+          slippage_cost:   parseFloat(slippageCost.toFixed(2)),
+          spread_cost:     parseFloat(spreadCost.toFixed(2)),
+          total_cost:      parseFloat((finalShares * fillPrice + spreadCost).toFixed(2)),
+          buy_date:        new Date().toISOString(),
+          buy_date_display: new Date().toLocaleDateString('en-US',{month:'2-digit',day:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}),
+          stop_loss: decision.stop_loss, take_profit: decision.take_profit,
+          pattern: decision.pattern, grade: decision.grade, confidence: decision.confidence,
+          ai_reasoning: decision.reasoning, ai_invalidation: decision.invalidation,
+          risk_amount: decision.risk_amount, reward_amount: decision.reward_amount,
+          risk_reward: decision.risk_reward,
+          current_price: fillPrice, unrealized_pnl: 0,
+          avg_volume: avgVol20, price_source: priceResult?.source || 'ohlc',
+          ai_checkins: [], ai_post_score: null,
+          sell_price: null, sell_date: null, sell_reason: null, realized_pnl: null
+        };
+
+        const allTrades2 = pt2GetTrades();
+        allTrades2.push(trade);
+        pt2SaveTrades(allTrades2);
+
+        acct.cash -= trade.total_cost;
+        acct.total_trades++;
+        acct.total_slippage_cost = (acct.total_slippage_cost||0) + slippageCost;
+        acct.total_spread_cost   = (acct.total_spread_cost||0) + spreadCost;
+        pt2SaveAccount(acct);
+
+        pt2AddLog(`💰 BOUGHT — ${finalShares} shares of ${ticker} @ $${fillPrice.toFixed(2)} [${priceResult?.source||'ohlc'}] | Cost: $${trade.total_cost.toFixed(2)} | Stop: $${decision.stop_loss} | Target: $${decision.take_profit} | ${decision.pattern} (${decision.grade} grade, ${decision.confidence}%)`, 'buy');
+        showToast(`📈 BOUGHT ${finalShares} ${ticker} @ $${fillPrice.toFixed(2)}`, 'success');
+        bought++;
+
+        pt2AddEquityPoint();
+        pt2RenderPositions();
+        pt2UpdateCards();
+
       } catch(e) {
-        pt2AddLog(`⚠ ${ticker} — AI parse error: ${e.message?.slice(0,60)}`, 'warn'); skipped++;
-        await new Promise(r=>setTimeout(r,800)); continue;
+        pt2AddLog(`❌ ${ticker} — ERROR: ${e.message?.slice(0,80)}`, 'error');
+        skipped++;
       }
 
-      if (decision.action !== 'BUY') {
-        pt2AddLog(`⏭ ${ticker} — SKIP: ${decision.skip_reason||'AI decided to skip'}`, 'skip'); skipped++;
-        await new Promise(r=>setTimeout(r,800)); continue;
-      }
-
-      pt2AddLog(`🤖 ${ticker} — BUY signal | ${decision.pattern} | Grade ${decision.grade} | ${decision.confidence}% conf | Entry $${decision.entry_price} | Stop $${decision.stop_loss} | Target $${decision.take_profit}`, 'buy');
-
-      // Risk checks — relaxed pass allows C grades and wider RSI
-      const checks = {
-        good_grade: relaxed ? ['A','B','C'].includes(decision.grade) : ['A','B'].includes(decision.grade),
-        confidence_ok: decision.confidence >= minConf,
-        rr_ok: decision.risk_reward >= 2.0,
-        positions_ok: openTrades.length < maxPos,
-        risk_ok: decision.risk_amount <= maxRisk,
-        cash_ok: decision.shares * decision.entry_price <= acct.cash,
-        not_held: !openTrades.find(p => p.ticker === ticker),
-        rsi_ok: relaxed ? (rsi14 >= 30 && rsi14 <= 78) : (rsi14 >= 35 && rsi14 <= 72),
-        trend_ok: currentPrice > ema21
-      };
-
-      let allPass = true;
-      for (const [k, v] of Object.entries(checks)) {
-        if (v) pt2AddLog(`  ✅ PASS — ${k}`, 'info');
-        else { pt2AddLog(`  ❌ FAIL — ${k}`, 'warn'); allPass = false; }
-      }
-
-      if (!allPass) { skipped++; await new Promise(r=>setTimeout(r,800)); continue; }
-
-      // FIX 2: Use OHLC last close as base price, try snapshot for live price
-      let realPrice = await pt2FetchPrice(ticker);
-      if (!realPrice) realPrice = current_price_ohlc || decision.entry_price;
-      const fillPrice = pt2Slippage(realPrice, avgVol20, true);
-      const spreadCost = decision.shares * fillPrice * 0.0005;
-      const totalCost = decision.shares * fillPrice + spreadCost;
-      const slippageCost = (fillPrice - realPrice) * decision.shares;
-
-      if (totalCost > acct.cash) { pt2AddLog(`❌ ${ticker} — INSUFFICIENT CASH ($${totalCost.toFixed(0)} needed, $${acct.cash.toFixed(0)} available)`, 'warn'); skipped++; await new Promise(r=>setTimeout(r,800)); continue; }
-
-      // Cap shares to liquidity
-      const maxSharesByLiq = Math.floor(avgVol20 * 0.005);
-      const finalShares = Math.min(decision.shares, maxSharesByLiq);
-      if (finalShares < decision.shares) pt2AddLog(`📉 ${ticker} — shares reduced from ${decision.shares} to ${finalShares} (liquidity limit)`, 'warn');
-
-      const trade = {
-        id: 'pt2_' + Date.now() + '_' + ticker,
-        ticker, status: 'OPEN', side: 'BUY',
-        shares: finalShares,
-        requested_price: parseFloat(decision.entry_price.toFixed(2)),
-        fill_price: parseFloat(fillPrice.toFixed(2)),
-        slippage_cost: parseFloat(slippageCost.toFixed(2)),
-        spread_cost: parseFloat(spreadCost.toFixed(2)),
-        total_cost: parseFloat((finalShares * fillPrice + spreadCost).toFixed(2)),
-        buy_date: new Date().toISOString(),
-        buy_date_display: new Date().toLocaleDateString('en-US', { month:'2-digit', day:'2-digit', year:'2-digit', hour:'2-digit', minute:'2-digit' }),
-        stop_loss: decision.stop_loss, take_profit: decision.take_profit,
-        pattern: decision.pattern, grade: decision.grade, confidence: decision.confidence,
-        ai_reasoning: decision.reasoning, ai_invalidation: decision.invalidation,
-        risk_amount: decision.risk_amount, reward_amount: decision.reward_amount,
-        risk_reward: decision.risk_reward,
-        current_price: fillPrice, unrealized_pnl: 0,
-        avg_volume: avgVol20,
-        ai_checkins: [], ai_post_score: null,
-        sell_price: null, sell_date: null, sell_reason: null, realized_pnl: null
-      };
-
-      const allTrades2 = pt2GetTrades();
-      allTrades2.push(trade);
-      pt2SaveTrades(allTrades2);
-
-      acct.cash -= trade.total_cost;
-      acct.total_trades++;
-      acct.total_slippage_cost = (acct.total_slippage_cost||0) + slippageCost;
-      acct.total_spread_cost = (acct.total_spread_cost||0) + spreadCost;
-      pt2SaveAccount(acct);
-
-      pt2AddLog(`💰 BOUGHT — ${finalShares} shares of ${ticker} @ $${fillPrice.toFixed(2)} | Cost: $${trade.total_cost.toFixed(2)} | Stop: $${decision.stop_loss} | Target: $${decision.take_profit} | ${decision.pattern} (${decision.grade} grade, ${decision.confidence}%)`, 'buy');
-      showToast(`📈 BOUGHT ${finalShares} ${ticker} @ $${fillPrice.toFixed(2)}`, 'success');
-      bought++;
-
-      pt2AddEquityPoint();
-      pt2RenderPositions();
-      pt2UpdateCards();
-
-    } catch(e) {
-      pt2AddLog(`❌ ${ticker} — ERROR: ${e.message?.slice(0,80)}`, 'error');
-      skipped++;
-    }
-
-    // FIX 5: 800ms delay between stocks
-    await new Promise(r => setTimeout(r, 800));
-    } // end for ticker
-  }; // end runScanPass
+      // FIX 8: 1200ms between every stock (Polygon free tier = 5 req/min)
+      await new Promise(r => setTimeout(r, 1200));
+      } // end for ticker
+    }; // end runScanPass
 
   await runScanPass(candidates, false);
 
