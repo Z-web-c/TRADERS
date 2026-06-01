@@ -1619,25 +1619,53 @@ async function runProjection() {
       window._currentPriceData = priceData;
       console.log(`[Polygon] Success — ${priceData.closes.length} candles loaded`);
 
-      // FIX 2: Fetch live price and patch last chart point if it differs > 5%
-      document.getElementById('projLoadMsg').textContent = 'FETCHING LIVE PRICE...';
+      // ALWAYS fetch live price from Yahoo Finance — force fresh, no cache
+      document.getElementById('projLoadMsg').textContent = 'FETCHING LIVE PRICE FROM YAHOO FINANCE...';
       let livePrice = null;
-      let livePriceSource = null;
+      let livePriceSource = 'Polygon OHLC (delayed)';
       let livePriceTime = null;
-      // Polygon snapshot for live price
       try {
-        const lpd = await PriceEngine.getPrice(ticker);
-        if (lpd && lpd.current > 0) {
-          livePrice = lpd.current;
-          livePriceSource = lpd.source === 'yahoo_realtime' ? 'Yahoo Finance' : 'Polygon';
+        const yahooKey = sessionStorage.getItem('yahooFinanceKey') || '76d887eff9msh2656f4a3a0743c9p1396d7jsnb045a21c8728';
+        const host = 'yahoo-finance166.p.rapidapi.com';
+        const url = `https://${host}/api/stock/get-quote?symbol=${ticker}&region=US&t=${Date.now()}`;
+        console.log(`Fetching Yahoo price for ${ticker}...`);
+        const resp = await fetch(url, {
+          method: 'GET',
+          headers: { 'x-rapidapi-host': host, 'x-rapidapi-key': yahooKey, 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' }
+        });
+        const rawText = await resp.text();
+        console.log(`Yahoo raw response for ${ticker}:`, rawText.slice(0, 500));
+        const data = JSON.parse(rawText);
+        const result = data?.quoteResponse?.result?.[0] || data?.result?.[0] || data?.body?.[0] || data?.quote || data;
+        console.log(`Yahoo parsed for ${ticker}:`, { allKeys: Object.keys(result || {}), regularMarketPrice: result?.regularMarketPrice });
+        const parsed = parseFloat(result?.regularMarketPrice?.raw || result?.regularMarketPrice || result?.price?.regularMarketPrice?.raw || result?.price?.regularMarketPrice || result?.marketPrice || 0);
+        if (parsed > 0) {
+          livePrice = parsed;
+          livePriceSource = 'Yahoo Finance';
+          console.log(`✅ LIVE PRICE: ${ticker} = $${livePrice}`);
+          // Bust PriceEngine cache so subsequent calls also get fresh price
+          if (PriceEngine.cache[ticker]) delete PriceEngine.cache[ticker];
+        } else {
+          console.warn(`⚠ Yahoo returned no price for ${ticker}. Full response:`, data);
         }
-      } catch(e) {}
+      } catch(e) {
+        console.error(`Yahoo Finance fetch failed for ${ticker}:`, e.message);
+      }
+      // Fallback: try PriceEngine (may hit Polygon snapshot)
+      if (!livePrice) {
+        try {
+          if (PriceEngine.cache[ticker]) delete PriceEngine.cache[ticker];
+          const lpd = await PriceEngine.getPrice(ticker);
+          if (lpd && lpd.current > 0) { livePrice = lpd.current; livePriceSource = lpd.source === 'yahoo_realtime' ? 'Yahoo Finance' : 'Polygon snapshot'; }
+        } catch(e) {}
+      }
+      console.log(`Final price for ${ticker}: $${livePrice} from ${livePriceSource}`);
       if (livePrice) {
-        livePriceTime = new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
+        livePriceTime = new Date().toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit', timeZone:'America/New_York' });
         const lastOHLC = priceData.closes[priceData.closes.length - 1];
-        // Always override last OHLC bar with live price — Yahoo Finance wins unconditionally
+        // Yahoo Finance price always wins — unconditionally overwrite last bar
         priceData.closes[priceData.closes.length - 1] = livePrice;
-        console.log(`[LivePrice] Overrode last close $${lastOHLC} → $${livePrice} (${(((livePrice-lastOHLC)/lastOHLC)*100).toFixed(1)}% diff, source: ${livePriceSource})`);
+        console.log(`[LivePrice] Overrode last close $${lastOHLC} → $${livePrice} (source: ${livePriceSource})`);
         priceData._livePrice = livePrice;
         priceData._livePriceSource = livePriceSource;
         priceData._livePriceTime = livePriceTime;
