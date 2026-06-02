@@ -1463,20 +1463,28 @@ async function buildPriceStory(ticker, closes, dates) {
 // WATCHLIST REAL PRICES
 // ============================================================
 async function fetchWatchlistPrices() {
+  // All tickers shown in the sidebar watchlist
   const tickers = ['NVDA','AMD','AAPL','MSFT','META','GOOGL','PLTR','TSLA'];
   for (const t of tickers) {
     try {
-      const pd = await PriceEngine.getPrice(t);
-      if (!pd) continue;
+      // Use yahooFetchPrice directly — corsproxy, no API key needed
+      const yd = await yahooFetchPrice(t);
+      if (!yd || yd.current <= 0) continue;
       const item = document.getElementById('wl-' + t);
       if (item) {
         let priceEl = item.querySelector('.wl-price');
-        if (!priceEl) { priceEl = document.createElement('div'); priceEl.className = 'wl-price'; item.appendChild(priceEl); }
-        const chg = pd.changePct || 0;
-        priceEl.innerHTML = `<div class="mono" style="font-size:13px;font-weight:700;color:var(--text)">$${pd.current.toFixed(2)}</div><div style="font-size:11px;color:${chg>0?'var(--teal)':chg<0?'var(--red)':'var(--text3)'};font-weight:700">${chg>0?'+':''}${chg.toFixed(1)}%</div>`;
+        if (!priceEl) {
+          priceEl = document.createElement('div');
+          priceEl.className = 'wl-price';
+          priceEl.style.cssText = 'text-align:right;line-height:1.3';
+          item.appendChild(priceEl);
+        }
+        const chg = yd.changePct || 0;
+        const color = chg > 0 ? 'var(--teal)' : chg < 0 ? 'var(--red)' : 'var(--text3)';
+        priceEl.innerHTML = `<div class="mono" style="font-size:13px;font-weight:700;color:var(--text)">$${yd.current.toFixed(2)}</div><div style="font-size:11px;color:${color};font-weight:700">${chg>0?'+':''}${chg.toFixed(2)}%</div>`;
       }
-      await new Promise(r=>setTimeout(r,300));
-    } catch(e) {}
+    } catch(e) { console.warn(`Watchlist price failed for ${t}:`, e.message); }
+    await new Promise(r => setTimeout(r, 500)); // 500ms between each to avoid rate limiting
   }
 }
 
@@ -3545,23 +3553,23 @@ function pt2ResetAccount() {
 // --- FETCH CURRENT PRICE ---
 // Polygon snapshot: lastTrade.p (real-time) → day.c → prevDay.c
 async function pt2FetchPrice(ticker) {
-  // Try PriceEngine (Yahoo via cache or fresh fetch)
-  try {
-    const pd = await PriceEngine.getPrice(ticker);
-    if (pd && pd.current > 0) return pd.current;
-  } catch(e) {}
-
-  // Retry after 2s
-  await new Promise(r => setTimeout(r, 2000));
-  try {
-    const pd = await PriceEngine.getPrice(ticker);
-    if (pd && pd.current > 0) return pd.current;
-  } catch(e) {}
-
-  // Final fallback: fresh Yahoo Finance via corsproxy (bypass PriceEngine cache)
+  // Primary: direct yahooFetchPrice (corsproxy → query1.finance.yahoo.com)
   try {
     const yd = await yahooFetchPrice(ticker);
-    if (yd.current > 0) return yd.current;
+    if (yd && yd.current > 0) return yd.current;
+  } catch(e) { console.warn(`pt2FetchPrice attempt 1 failed for ${ticker}:`, e.message); }
+
+  // Retry once after 1s
+  await new Promise(r => setTimeout(r, 1000));
+  try {
+    const yd = await yahooFetchPrice(ticker);
+    if (yd && yd.current > 0) return yd.current;
+  } catch(e) { console.warn(`pt2FetchPrice attempt 2 failed for ${ticker}:`, e.message); }
+
+  // Last resort: PriceEngine (may have cached value)
+  try {
+    const pd = await PriceEngine.getPrice(ticker);
+    if (pd && pd.current > 0) return pd.current;
   } catch(e) {}
 
   return null;
@@ -4126,22 +4134,22 @@ function pt2Init() {
   pt2RenderTradeLog();
   pt2UpdateEquityChart();
   pt2UpdateRealismReport();
-  // Refresh live prices on tab open (non-blocking)
-  if (getPolygonKey()) {
-    const el = document.getElementById('pt2RefreshStatus');
-    if (el) el.textContent = '⟳ Updating prices...';
-    pt2UpdatePositions().then(() => {
-      const el2 = document.getElementById('pt2RefreshStatus');
-      const t = new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
-      if (el2) el2.textContent = `✓ Updated · ${t}`;
-    });
-  }
+  // Refresh live prices on tab open — always runs (Yahoo via corsproxy, no Polygon key needed)
+  const el = document.getElementById('pt2RefreshStatus');
+  if (el) el.textContent = '⟳ Updating prices...';
+  pt2UpdatePositions().then(() => {
+    const el2 = document.getElementById('pt2RefreshStatus');
+    const t = new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
+    if (el2) el2.textContent = `✓ Updated · ${t}`;
+  }).catch(() => {
+    const el2 = document.getElementById('pt2RefreshStatus');
+    if (el2) el2.textContent = '⚠ Price update failed';
+  });
 }
 
 // Auto-refresh positions every 60 seconds while Paper Trader tab is active
 setInterval(() => {
   if (!document.getElementById('tab-papertrader')?.classList.contains('active')) return;
-  if (!getPolygonKey()) { pt2UpdateCards(); return; }
   const el = document.getElementById('pt2RefreshStatus');
   if (el) el.textContent = '⟳ Updating prices...';
   pt2UpdatePositions().then(() => {
