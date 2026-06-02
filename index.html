@@ -999,7 +999,9 @@ const PriceEngine = {
       console.log(`Fetching Yahoo price for ${ticker}...`);
       const resp = await fetch(url, { method: 'GET', headers });
       console.log(`Yahoo price status for ${ticker}:`, resp.status);
-      const data = await resp.json();
+      const rawText = await resp.text();
+      if (ticker === 'NVDA') console.log(`[NVDA FULL RESPONSE] status=${resp.status} headers=${JSON.stringify(Object.fromEntries(resp.headers))} body=${rawText}`);
+      const data = JSON.parse(rawText);
       console.log(`Yahoo price data for ${ticker}:`, JSON.stringify(data).slice(0, 300));
 
       const pd = data?.quoteSummary?.result?.[0]?.price || data?.price || data?.result?.[0] || data;
