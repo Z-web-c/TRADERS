@@ -867,6 +867,9 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
       <label style="font-size:11px;color:var(--text3)">Max Hold Days <input type="number" id="pt2MaxHold" value="10" min="3" max="30" style="width:50px;background:#1e304a;border:1px solid #2a4060;color:var(--text);border-radius:4px;padding:3px 6px;font-family:Space Mono,monospace;font-size:11px;margin-left:6px"></label>
     </div>
     <div id="pt2StatusLine" style="font-size:12px;color:var(--text3);font-family:Space Mono,monospace">Ready — 0 positions open — $100,000.00 available</div>
+    <div style="margin-top:10px">
+      <span id="pt2TimeWindowBadge" style="font-size:10px;font-weight:800;letter-spacing:1px;padding:4px 12px;border-radius:20px;background:#1e304a;color:var(--text3)">⏱ LOADING TIME WINDOW...</span>
+    </div>
   </div>
 
   <!-- SECTION C: AI DECISION LOG -->
@@ -4260,18 +4263,34 @@ let _highConvictionCount = 0;
 
 function pt2StartAutoScan() {
   if (_autoScanInterval) return;
-  pt2AddLog('🤖 Auto-scan started — checking every 5 min during market hours', 'scan');
+  pt2AddLog('🤖 Auto-scan started — time-aware scanning every 5 min', 'scan');
   _autoScanInterval = setInterval(() => {
-    if (!pt2IsMarketOpen() || _pt2ScanRunning) return;
-    const fresh = screenerData.filter(s => {
-      const m = s._metrics;
-      return m && m.score >= 75 && m.volRatio >= 2.0 && m.rsi >= 50 && m.rsi <= 72 && m.cur > m.ema9 && m.cur > m.ema21;
-    });
-    if (fresh.length > _highConvictionCount) {
-      _highConvictionCount = fresh.length;
-      const badge = document.getElementById('screenerBadge');
-      if (badge) { badge.textContent = fresh.length; badge.style.display = 'inline'; }
-      showToast(`🔥 ${fresh.length} HIGH CONVICTION setup${fresh.length>1?'s':''} found — check Screener`, 'success');
+    if (_pt2ScanRunning) return;
+    pt2UpdateTimeWindowBadge();
+    const tw = pt2GetTimeWindow();
+
+    // Midday: silently manage positions every 5 min
+    if (tw.id === 'MIDDAY' && pt2GetTrades().filter(t=>t.status==='OPEN').length > 0) {
+      pt2MidayPositionManagement().catch(()=>{});
+      return;
+    }
+    // Power close: run EOD routine once
+    if (tw.id === 'POWER_CLOSE') {
+      pt2PowerCloseRoutine().catch(()=>{});
+      return;
+    }
+    if (!tw.id.includes('CLOSED') && !tw.id.includes('AFTER')) {
+      // Badge update: check screener for high conviction
+      const fresh = screenerData.filter(s => {
+        const m = s._metrics;
+        return m && m.score >= 75 && m.volRatio >= 2.0 && m.rsi >= 50 && m.rsi <= 72;
+      });
+      if (fresh.length > _highConvictionCount) {
+        _highConvictionCount = fresh.length;
+        const badge = document.getElementById('screenerBadge');
+        if (badge) { badge.textContent = fresh.length; badge.style.display = 'inline'; }
+        showToast(`🔥 ${fresh.length} HIGH CONVICTION setup${fresh.length>1?'s':''} — ${tw.label}`, 'success');
+      }
     }
   }, 5 * 60 * 1000);
 }
@@ -4283,7 +4302,7 @@ function pt2CheckMarketOpenAndStart() {
     showToast('🌅 Market OPEN — auto-scanning for setups', 'info');
 }
 
-async function pt2ScanAndAutoTrade() {
+async function pt2ScanAndAutoTrade(opts = {}) {
   if (_pt2ScanRunning) { showToast('Scan already running', 'info'); return; }
   if (!getPolygonKey()) { showToast('Add Polygon API key first', 'error'); return; }
   if (!window.ANTHROPIC_API_KEY) { showToast('Add Claude API key first', 'error'); return; }
@@ -4292,7 +4311,11 @@ async function pt2ScanAndAutoTrade() {
   if (btn) { btn.disabled = true; btn.textContent = '⏳ SCANNING...'; }
   _pt2ScanRunning = true;
 
-  pt2AddLog('━━━ 🎯 SCAN & AUTO-TRADE — STRICT QUALITY GATES ━━━', 'scan');
+  const tw = opts.timeWindow || pt2GetTimeWindow();
+  const positionMult = tw.positionMult ?? 1.0;
+
+  pt2AddLog(`━━━ 🎯 SCAN & AUTO-TRADE — ${tw.label} ━━━`, 'scan');
+  if (positionMult < 1) pt2AddLog(`⚠ Position size at ${positionMult*100}% for this time window`, 'warn');
   pt2AddLog('Step 1/7: Refreshing market conditions...', 'scan');
   await updateMarketPulse();
 
@@ -4340,7 +4363,7 @@ async function pt2ScanAndAutoTrade() {
     const stop      = parseFloat((metrics.ema21 * 0.985).toFixed(2));
     const target    = parseFloat((livePrice + (livePrice - stop) * 2.5).toFixed(2));
     const portfolioValue = acct.cash + openTrades.reduce((s,t)=>s+(t.current_price||t.fill_price)*t.shares,0);
-    const riskDollars = portfolioValue * 0.01; // 1% risk per trade
+    const riskDollars = portfolioValue * 0.01 * positionMult; // 1% risk, scaled by time window
     let shares = Math.floor(riskDollars / Math.max(fillPrice - stop, 0.01));
     shares = Math.min(shares, Math.floor(acct.cash * 0.20 / fillPrice));
     shares = Math.max(shares, 1);
@@ -4453,6 +4476,187 @@ function pt2RenderAdviserPanel(aiText, allResults, passed) {
       : '<div style="color:var(--text3);padding:8px">Add Claude API key to enable AI briefing.</div>'}
   `;
 }
+// ══════════════════════════════════════════════════════════════
+// TIME-BASED SCANNING STRATEGY
+// ══════════════════════════════════════════════════════════════
+
+function pt2GetTimeWindow() {
+  const now = new Date();
+  const et  = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+  const mins = et.getHours() * 60 + et.getMinutes();
+  const day  = et.getDay();
+  if (day < 1 || day > 5) return { id: 'CLOSED', label: '🔒 MARKET CLOSED', color: '#4a5568', desc: 'Market is closed', allowTrades: false, allowNew: false };
+  if (mins < 540)          return { id: 'CLOSED', label: '🔒 PRE-PRE-MARKET', color: '#4a5568', desc: 'Too early — market opens at 9:30 AM ET', allowTrades: false, allowNew: false };
+  if (mins < 570)          return { id: 'PREMARKET', label: '🌅 PRE-MARKET  9:00–9:30', color: '#f5a623', desc: 'Queue setups — DO NOT execute yet', allowTrades: false, allowNew: false, preset: 'MOMENTUM', positionMult: 0 };
+  if (mins < 600)          return { id: 'POWER_OPEN', label: '⚡ POWER HOUR OPEN  9:30–10:00', color: '#00e5b0', desc: 'PRE-BREAKOUT only — execute if gates pass', allowTrades: true, allowNew: true, preset: 'PREBREAKOUT', positionMult: 1.0 };
+  if (mins < 690)          return { id: 'LATE_MORNING', label: '📈 LATE MORNING  10:00–11:30', color: '#00c890', desc: 'Confirmed breakouts + Momentum setups', allowTrades: true, allowNew: true, preset: 'MOMENTUMSETUP', positionMult: 1.0 };
+  if (mins < 840)          return { id: 'MIDDAY', label: '😴 MIDDAY CHOP  11:30–2:00', color: '#888', desc: 'NO new trades — manage existing positions only', allowTrades: false, allowNew: false };
+  if (mins < 930)          return { id: 'AFTERNOON', label: '🔥 AFTERNOON PUSH  2:00–3:30', color: '#f5a623', desc: 'Daily Movers + Momentum — half position size', allowTrades: true, allowNew: true, preset: 'DAILYMOVERS', positionMult: 0.5 };
+  if (mins < 960)          return { id: 'POWER_CLOSE', label: '🔔 POWER HOUR CLOSE  3:30–4:00', color: '#ff6b6b', desc: 'NO new entries — lock in profits, close same-day', allowTrades: false, allowNew: false };
+  return                        { id: 'AFTER_HOURS', label: '🌙 AFTER HOURS', color: '#4a5568', desc: 'Market closed — review performance', allowTrades: false, allowNew: false };
+}
+
+function pt2UpdateTimeWindowBadge() {
+  const tw = pt2GetTimeWindow();
+  const badge = document.getElementById('pt2TimeWindowBadge');
+  if (!badge) return;
+  badge.textContent = tw.label;
+  badge.style.background = tw.color + '22';
+  badge.style.color = tw.color;
+  badge.style.border = `1px solid ${tw.color}55`;
+  badge.title = tw.desc;
+
+  // Update scan button states
+  const scanBtn = document.getElementById('pt2ScanBtn');
+  const autoBtn = document.getElementById('pt2AutoTradeBtn');
+  if (scanBtn) { scanBtn.style.opacity = tw.id === 'MIDDAY' || tw.id === 'POWER_CLOSE' ? '0.5' : '1'; }
+  if (autoBtn) { autoBtn.style.opacity = tw.allowNew ? '1' : '0.5'; autoBtn.title = tw.allowNew ? '' : tw.desc; }
+}
+
+// Time-aware auto-scan: picks the right preset and behavior per window
+async function pt2TimeAwareScan() {
+  const tw = pt2GetTimeWindow();
+  pt2AddLog(`⏱ Time window: ${tw.label} — ${tw.desc}`, 'scan');
+
+  if (tw.id === 'MIDDAY') {
+    pt2AddLog('😴 MIDDAY CHOP — No new trades. Managing existing positions...', 'warn');
+    await pt2MidayPositionManagement();
+    return;
+  }
+  if (tw.id === 'POWER_CLOSE') {
+    pt2AddLog('🔔 POWER HOUR CLOSE — Locking in profits, reviewing positions...', 'warn');
+    await pt2PowerCloseRoutine();
+    return;
+  }
+  if (tw.id === 'PREMARKET') {
+    pt2AddLog('🌅 PRE-MARKET SCAN — Queuing setups, NOT executing until 9:30 AM open...', 'scan');
+    await pt2PreMarketScan();
+    return;
+  }
+  if (!tw.allowNew) {
+    pt2AddLog(`⛔ ${tw.label} — New trades not allowed in this window.`, 'warn');
+    return;
+  }
+
+  // For POWER_OPEN / LATE_MORNING / AFTERNOON — run auto-trade with window params
+  if (tw.positionMult < 1) pt2AddLog(`⚠ ${tw.label} — Position size reduced to ${tw.positionMult*100}% (higher risk period)`, 'warn');
+  await pt2ScanAndAutoTrade({ timeWindow: tw });
+}
+
+async function pt2PreMarketScan() {
+  if (!getPolygonKey()) { pt2AddLog('⚠ No Polygon key — skipping pre-market scan', 'warn'); return; }
+  pt2AddLog('🔍 Scanning for pre-market gap-ups and unusual volume...', 'scan');
+  const candidates = [...MASTER_WATCHLIST];
+  const movers = [];
+  for (const ticker of candidates.slice(0, 12)) {
+    try {
+      const endDate   = new Date().toISOString().split('T')[0];
+      const startDate = new Date(Date.now() - 10*86400000).toISOString().split('T')[0];
+      const resp = await fetch(`https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${startDate}/${endDate}?adjusted=true&sort=asc&limit=10&apiKey=${getPolygonKey()}`);
+      if (!resp.ok) { await new Promise(r=>setTimeout(r,1200)); continue; }
+      const data = await resp.json();
+      if (!data.results || data.results.length < 3) { await new Promise(r=>setTimeout(r,1200)); continue; }
+      const bars = data.results;
+      const vols = bars.map(b => b.v);
+      const avg5v = vols.slice(-5).reduce((a,b)=>a+b,0) / 5;
+      const todayV = vols[vols.length-1];
+      const volRatio = todayV / Math.max(avg5v, 1);
+      const cur = bars[bars.length-1].c;
+      const prev = bars[bars.length-2].c;
+      const gapPct = ((cur - prev) / prev) * 100;
+      if (volRatio >= 2 || Math.abs(gapPct) >= 2) {
+        movers.push({ ticker, gapPct, volRatio, cur });
+        pt2AddLog(`  📊 ${ticker} — Gap: ${gapPct>=0?'+':''}${gapPct.toFixed(2)}% | Vol: ${volRatio.toFixed(2)}x avg ${volRatio>=3?'🔥':''}`, volRatio >= 3 || Math.abs(gapPct) >= 3 ? 'buy' : 'info');
+      }
+    } catch(e) {}
+    await new Promise(r=>setTimeout(r,1200));
+  }
+  movers.sort((a,b) => (Math.abs(b.gapPct)*b.volRatio) - (Math.abs(a.gapPct)*a.volRatio));
+  const top3 = movers.slice(0,3);
+  if (top3.length > 0) {
+    pt2AddLog(`━━━ 🌅 PRE-MARKET TOP MOVERS ━━━`, 'scan');
+    top3.forEach((m,i) => pt2AddLog(`  #${i+1} ${m.ticker} — ${m.gapPct>=0?'+':''}${m.gapPct.toFixed(2)}% gap | ${m.volRatio.toFixed(2)}x vol | $${m.cur.toFixed(2)}`, 'buy'));
+    pt2AddLog(`⏳ Setups QUEUED — will execute at 9:30 AM market open`, 'warn');
+    // Store queue for 9:30 execution
+    try { localStorage.setItem('edgeos_premarket_queue', JSON.stringify(top3.map(m=>m.ticker))); } catch(e) {}
+    showToast(`🌅 Pre-market: ${top3.map(m=>m.ticker).join(', ')} queued for open`, 'info');
+  } else {
+    pt2AddLog('No significant pre-market movers found.', 'info');
+  }
+}
+
+async function pt2MidayPositionManagement() {
+  const openTrades = pt2GetTrades().filter(t => t.status === 'OPEN');
+  if (openTrades.length === 0) { pt2AddLog('No open positions to manage.', 'info'); return; }
+  pt2AddLog(`Managing ${openTrades.length} positions during midday...`, 'info');
+  for (const trade of openTrades) {
+    try {
+      const price = await pt2FetchPrice(trade.ticker);
+      if (!price) continue;
+      const pnlPct = ((price - trade.fill_price) / trade.fill_price) * 100;
+      const distToStop = ((price - trade.stop_loss) / price) * 100;
+      if (pnlPct >= 5 && distToStop > 3) {
+        const newStop = parseFloat((price * 0.98).toFixed(2));
+        if (newStop > trade.stop_loss) {
+          const allT = pt2GetTrades();
+          const idx = allT.findIndex(t => t.id === trade.id);
+          if (idx !== -1) { allT[idx].stop_loss = newStop; pt2SaveTrades(allT); }
+          pt2AddLog(`  🔒 ${trade.ticker} — TIGHTENED STOP to $${newStop} (up ${pnlPct.toFixed(1)}%, protecting gains)`, 'buy');
+        }
+      } else if (distToStop < 1.5) {
+        pt2AddLog(`  ⚠ ${trade.ticker} — WARNING: only ${distToStop.toFixed(1)}% from stop loss $${trade.stop_loss}`, 'warn');
+      } else {
+        pt2AddLog(`  ✅ ${trade.ticker} — HOLD | $${price.toFixed(2)} | ${pnlPct>=0?'+':''}${pnlPct.toFixed(2)}%`, 'info');
+      }
+    } catch(e) {}
+    await new Promise(r=>setTimeout(r,600));
+  }
+  pt2RenderPositions();
+  pt2UpdateCards();
+}
+
+async function pt2PowerCloseRoutine() {
+  pt2AddLog('🔔 POWER HOUR CLOSE — Reviewing all positions for end-of-day action...', 'scan');
+  const openTrades = pt2GetTrades().filter(t => t.status === 'OPEN');
+  if (openTrades.length === 0) { pt2AddLog('No open positions.', 'info'); }
+  for (const trade of openTrades) {
+    try {
+      const price = await pt2FetchPrice(trade.ticker);
+      if (!price) continue;
+      const pnlPct = ((price - trade.fill_price) / trade.fill_price) * 100;
+      const pctToTarget = ((trade.take_profit - price) / price) * 100;
+      const buyDate = new Date(trade.buy_date);
+      const isSameDay = buyDate.toDateString() === new Date().toDateString();
+
+      if (isSameDay && pnlPct > 0) {
+        pt2AddLog(`  💰 ${trade.ticker} — SAME-DAY WINNER +${pnlPct.toFixed(2)}% — consider closing`, 'buy');
+      } else if (pctToTarget <= 1) {
+        pt2AddLog(`  🎯 ${trade.ticker} — TARGET NEAR (${pctToTarget.toFixed(1)}% away) — LOCK IN PROFITS`, 'buy');
+        await pt2ExecuteSell(trade.id, price, `End of day target lock-in — ${pctToTarget.toFixed(1)}% from target`);
+      } else {
+        pt2AddLog(`  📋 ${trade.ticker} — Hold overnight | ${pnlPct>=0?'+':''}${pnlPct.toFixed(2)}% | Stop $${trade.stop_loss}`, 'info');
+      }
+    } catch(e) {}
+    await new Promise(r=>setTimeout(r,600));
+  }
+
+  // EOD report
+  if (window.ANTHROPIC_API_KEY) {
+    try {
+      const acct = pt2GetAccount();
+      const allT  = pt2GetTrades();
+      const todayClosed = allT.filter(t => t.status === 'CLOSED' && t.sell_date && new Date(t.sell_date).toDateString() === new Date().toDateString());
+      const todayPnl = todayClosed.reduce((s,t) => s + (t.realized_pnl||0), 0);
+      const portfolioValue = acct ? acct.cash + openTrades.reduce((s,t)=>s+(t.current_price||t.fill_price)*t.shares,0) : 100000;
+      pt2AddLog('━━━ 📊 END OF DAY REPORT ━━━', 'scan');
+      pt2AddLog(`Trades today: ${todayClosed.length} closed | P&L: ${todayPnl>=0?'+':''}$${todayPnl.toFixed(2)}`, todayPnl >= 0 ? 'buy' : 'warn');
+      pt2AddLog(`Portfolio: $${portfolioValue.toFixed(2)} | Return: ${(((portfolioValue-100000)/100000)*100).toFixed(2)}%`, 'info');
+    } catch(e) {}
+  }
+  pt2RenderPositions();
+  pt2UpdateCards();
+}
+
 function pt2Init() {
   pt2InitAccount();
   pt2UpdateCards();
@@ -4460,6 +4664,7 @@ function pt2Init() {
   pt2RenderTradeLog();
   pt2UpdateEquityChart();
   pt2UpdateRealismReport();
+  pt2UpdateTimeWindowBadge();
   // Refresh live prices on tab open (non-blocking)
   if (getPolygonKey()) {
     const el = document.getElementById('pt2RefreshStatus');
@@ -4475,6 +4680,7 @@ function pt2Init() {
 
 // Auto-refresh positions every 60 seconds while Paper Trader tab is active
 setInterval(() => {
+  pt2UpdateTimeWindowBadge(); // always keep badge current
   if (!document.getElementById('tab-papertrader')?.classList.contains('active')) return;
   if (!getPolygonKey()) { pt2UpdateCards(); return; }
   const el = document.getElementById('pt2RefreshStatus');
