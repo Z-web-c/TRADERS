@@ -3559,8 +3559,35 @@ function pt2ResetAccount() {
 // --- FETCH CURRENT PRICE ---
 // Polygon snapshot: lastTrade.p (real-time) → day.c → prevDay.c
 async function pt2FetchPrice(ticker) {
-  const pd = await PriceEngine.getPrice(ticker);
-  return pd ? pd.current : null;
+  // Try PriceEngine (Yahoo via cache or fresh fetch)
+  try {
+    const pd = await PriceEngine.getPrice(ticker);
+    if (pd && pd.current > 0) return pd.current;
+  } catch(e) {}
+
+  // Retry after 2s
+  await new Promise(r => setTimeout(r, 2000));
+  try {
+    const pd = await PriceEngine.getPrice(ticker);
+    if (pd && pd.current > 0) return pd.current;
+  } catch(e) {}
+
+  // Final fallback: direct Yahoo Finance fetch (same as Projection Engine)
+  try {
+    const yahooKey = sessionStorage.getItem('yahooFinanceKey') || '76d887eff9msh2656f4a3a0743c9p1396d7jsnb045a21c8728';
+    const host = 'yahoo-finance166.p.rapidapi.com';
+    const url = `https://${host}/api/stock/get-price?region=US&symbol=${ticker}&t=${Date.now()}`;
+    const resp = await fetch(url, { method: 'GET', headers: { 'x-rapidapi-host': host, 'x-rapidapi-key': yahooKey, 'Cache-Control': 'no-cache' } });
+    if (resp.ok) {
+      const data = await resp.json();
+      const pd = data?.quoteSummary?.result?.[0]?.price || data?.price || data?.result?.[0] || data;
+      const raw = (v) => (v && typeof v === 'object' && 'raw' in v) ? v.raw : v;
+      const price = parseFloat(raw(pd?.regularMarketPrice) || raw(pd?.currentPrice) || 0);
+      if (price > 0) return price;
+    }
+  } catch(e) {}
+
+  return null;
 }
 
 // --- SLIPPAGE ---
@@ -3740,10 +3767,11 @@ async function pt2UpdatePositions() {
       }
 
       pt2AddLog(`📊 ${trade.ticker}: $${price.toFixed(2)} | P&L: ${allTrades[idx].unrealized_pnl >= 0 ? '+' : ''}$${allTrades[idx].unrealized_pnl.toFixed(2)}`, 'info');
-      await new Promise(r => setTimeout(r, 300));
     } catch(e) {
       pt2AddLog(`Error updating ${trade.ticker}: ${e.message}`, 'error');
     }
+    // 500ms between each ticker to respect rate limits
+    await new Promise(r => setTimeout(r, 500));
   }
 
   pt2UpdateCards();
