@@ -972,9 +972,9 @@ const YAHOO_HOST = 'yahoo-finance166.p.rapidapi.com'; // kept for compat; actual
 const YAHOO_RAPIDAPI_HOST = 'yahoo-finance166.p.rapidapi.com';
 const YAHOO_HEADERS = () => ({}); // no headers needed — corsproxy handles CORS
 
-// Fetch live price via corsproxy.io → query1.finance.yahoo.com (no API key, no CORS issues)
+// Fetch live price via allorigins.win → query1.finance.yahoo.com (no API key, no CORS issues)
 async function yahooFetchPrice(ticker) {
-  const url = `https://corsproxy.io/?https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&range=2d`;
+  const url = `https://api.allorigins.win/raw?url=https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&range=2d`;
   const resp = await fetch(url, { method: 'GET' });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const data = await resp.json();
@@ -1008,7 +1008,7 @@ const PriceEngine = {
 
     const nowET = () => new Date().toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit', timeZone:'America/New_York' }) + ' ET';
 
-    // Yahoo Finance via corsproxy.io — no API key, no CORS issues
+    // Yahoo Finance via allorigins.win — no API key, no CORS issues
     try {
       const yd = await yahooFetchPrice(ticker);
       const result = {
@@ -1373,7 +1373,7 @@ function calcStatsFromCloses(closes, dates) {
 // ============================================================
 async function getStockNews(ticker) {
   try {
-    const url = `https://corsproxy.io/?https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(ticker)}&newsCount=5&enableFuzzyQuery=false`;
+    const url = `https://api.allorigins.win/raw?url=https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(ticker)}&newsCount=5&enableFuzzyQuery=false`;
     const resp = await fetch(url, { method: 'GET' });
     const data = await resp.json();
     const items = data?.news || [];
@@ -1404,7 +1404,7 @@ async function getNews(ticker) { return getStockNews(ticker); }
 // ============================================================
 async function getEarningsDate(ticker) {
   try {
-    const url = `https://corsproxy.io/?https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(ticker)}?modules=calendarEvents`;
+    const url = `https://api.allorigins.win/raw?url=https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(ticker)}?modules=calendarEvents`;
     const resp = await fetch(url, { method: 'GET' });
     const data = await resp.json();
     const cal = data?.quoteSummary?.result?.[0]?.calendarEvents;
