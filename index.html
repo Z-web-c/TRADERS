@@ -2278,7 +2278,7 @@ async function loadScreenerPattern(ticker, metrics) {
 }
 
 // FIX 1: Screener "Send to Paper Trader" — immediate buy, no queue
-async function screenerSendToPaperTrader(ticker, score, entry, stop, target, btnEl) {
+function screenerSendToPaperTrader(ticker, score, entry, stop, target, btnEl) {
   const acct = pt2GetAccount();
   if (!acct) { showToast('Paper trader not initialized', 'error'); return; }
 
@@ -2293,14 +2293,10 @@ async function screenerSendToPaperTrader(ticker, score, entry, stop, target, btn
     return;
   }
 
-  // Get live price via PriceEngine (Yahoo Finance)
-  let fillBase = entry;
-  try {
-    const lpd = await PriceEngine.getPrice(ticker);
-    if (lpd && lpd.current > 0) fillBase = lpd.current;
-  } catch(e) {}
-
+  // INSTANT BUY at screener price — no waiting for async price fetch
+  const fillBase = entry;
   const fillPrice = parseFloat((fillBase * 1.001).toFixed(2)); // 0.1% slippage
+  const priceSource = 'Screener';
 
   // Risk sizing: 2% of portfolio, capped at 20% of cash
   const portfolioValue = acct.cash + trades.filter(t=>t.status==='OPEN').reduce((s,t)=>(s+(t.current_price||t.fill_price)*t.shares),0);
@@ -2376,6 +2372,28 @@ async function screenerSendToPaperTrader(ticker, score, entry, stop, target, btn
     pt2RenderPositions();
     pt2UpdateCards();
   }
+
+  // Background: silently update fill price to Yahoo live price if available
+  PriceEngine.getPrice(ticker).then(lpd => {
+    if (!lpd || lpd.current <= 0) return;
+    const livePrice = parseFloat((lpd.current * 1.001).toFixed(2));
+    const allT = pt2GetTrades();
+    const t = allT.find(x => x.id === trade.id);
+    if (!t) return;
+    const diff = livePrice - t.fill_price;
+    const costDiff = parseFloat((diff * t.shares).toFixed(2));
+    t.fill_price = livePrice;
+    t.current_price = livePrice;
+    t.total_cost = parseFloat((livePrice * t.shares).toFixed(2));
+    t.price_source = lpd.source === 'yahoo_realtime' ? 'Live' : 'Snapshot';
+    pt2SaveTrades(allT);
+    // Adjust cash for price difference
+    const a = pt2GetAccount();
+    if (a) { a.cash -= costDiff; pt2SaveAccount(a); }
+    if (document.getElementById('tab-papertrader')?.classList.contains('active')) {
+      pt2RenderPositions(); pt2UpdateCards();
+    }
+  }).catch(() => {});
 }
 
 function filterScreener(filter, el) {
