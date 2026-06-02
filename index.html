@@ -513,6 +513,7 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
     <div class="chip" onclick="filterScreener('EMABOUNCE',this)">📐 EMA BOUNCES</div>
     <div class="chip" onclick="filterScreener('SECTOR',this)">🏆 SECTOR LEADERS</div>
     <div class="chip" onclick="filterScreener('HIGHVOL',this)">🔥 HIGH VOLUME</div>
+    <div class="chip" onclick="filterScreener('MOMENTUM',this)">⚡ MORNING MOMENTUM</div>
   </div>
 
   <div id="screenerLoading" class="loading"><div class="spinner"></div>SCANNING UNIVERSE...</div>
@@ -2055,35 +2056,51 @@ async function runBearCase() { await runStressTest(); }
 // ============================================================
 
 const SCREENER_WATCHLIST = [
-  { ticker:'NVDA',  name:'NVIDIA Corp',         category:'MEGA_TECH' },
-  { ticker:'AMD',   name:'Advanced Micro Devices',category:'MEGA_TECH' },
-  { ticker:'AAPL',  name:'Apple Inc',            category:'MEGA_TECH' },
-  { ticker:'MSFT',  name:'Microsoft Corp',       category:'MEGA_TECH' },
-  { ticker:'GOOGL', name:'Alphabet Inc',         category:'MEGA_TECH' },
-  { ticker:'META',  name:'Meta Platforms',       category:'MEGA_TECH' },
-  { ticker:'AMZN',  name:'Amazon.com',           category:'MEGA_TECH' },
-  { ticker:'TSLA',  name:'Tesla Inc',            category:'MEGA_TECH' },
-  { ticker:'AVGO',  name:'Broadcom Inc',         category:'MEGA_TECH' },
-  { ticker:'ARM',   name:'Arm Holdings',         category:'MEGA_TECH' },
-  { ticker:'PLTR',  name:'Palantir Technologies',category:'GROWTH' },
-  { ticker:'CRM',   name:'Salesforce Inc',       category:'GROWTH' },
-  { ticker:'NOW',   name:'ServiceNow Inc',       category:'GROWTH' },
-  { ticker:'SHOP',  name:'Shopify Inc',          category:'GROWTH' },
-  { ticker:'UBER',  name:'Uber Technologies',    category:'GROWTH' },
-  { ticker:'NFLX',  name:'Netflix Inc',          category:'GROWTH' },
-  { ticker:'SMCI',  name:'Super Micro Computer', category:'GROWTH' },
-  { ticker:'TSM',   name:'Taiwan Semiconductor', category:'GROWTH' },
-  { ticker:'ORCL',  name:'Oracle Corp',          category:'GROWTH' },
-  { ticker:'ADBE',  name:'Adobe Inc',            category:'GROWTH' },
-  { ticker:'SPY',   name:'S&P 500 ETF',          category:'ETF' },
-  { ticker:'QQQ',   name:'Nasdaq 100 ETF',       category:'ETF' },
-  { ticker:'IWM',   name:'Russell 2000 ETF',     category:'ETF' },
-  { ticker:'XLK',   name:'Tech Sector ETF',      category:'SECTOR_ETF' },
-  { ticker:'XLF',   name:'Financial Sector ETF', category:'SECTOR_ETF' },
-  { ticker:'XLE',   name:'Energy Sector ETF',    category:'SECTOR_ETF' },
-  { ticker:'XLV',   name:'Health Care ETF',      category:'SECTOR_ETF' },
-  { ticker:'XLI',   name:'Industrial ETF',       category:'SECTOR_ETF' },
-  { ticker:'XLC',   name:'Comm Services ETF',    category:'SECTOR_ETF' }
+  { ticker:'NVDA',  name:'NVIDIA Corp',            category:'MEGA_TECH' },
+  { ticker:'AMD',   name:'Advanced Micro Devices', category:'MEGA_TECH' },
+  { ticker:'AAPL',  name:'Apple Inc',              category:'MEGA_TECH' },
+  { ticker:'MSFT',  name:'Microsoft Corp',         category:'MEGA_TECH' },
+  { ticker:'GOOGL', name:'Alphabet Inc',           category:'MEGA_TECH' },
+  { ticker:'META',  name:'Meta Platforms',         category:'MEGA_TECH' },
+  { ticker:'AMZN',  name:'Amazon.com',             category:'MEGA_TECH' },
+  { ticker:'TSLA',  name:'Tesla Inc',              category:'MEGA_TECH' },
+  { ticker:'AVGO',  name:'Broadcom Inc',           category:'MEGA_TECH' },
+  { ticker:'ARM',   name:'Arm Holdings',           category:'MEGA_TECH' },
+  { ticker:'PLTR',  name:'Palantir Technologies',  category:'GROWTH' },
+  { ticker:'CRM',   name:'Salesforce Inc',         category:'GROWTH' },
+  { ticker:'NOW',   name:'ServiceNow Inc',         category:'GROWTH' },
+  { ticker:'SHOP',  name:'Shopify Inc',            category:'GROWTH' },
+  { ticker:'UBER',  name:'Uber Technologies',      category:'GROWTH' },
+  { ticker:'NFLX',  name:'Netflix Inc',            category:'GROWTH' },
+  { ticker:'SMCI',  name:'Super Micro Computer',   category:'GROWTH' },
+  { ticker:'TSM',   name:'Taiwan Semiconductor',   category:'GROWTH' },
+  { ticker:'ORCL',  name:'Oracle Corp',            category:'GROWTH' },
+  { ticker:'ADBE',  name:'Adobe Inc',              category:'GROWTH' },
+  { ticker:'SNOW',  name:'Snowflake Inc',          category:'GROWTH' },
+  { ticker:'CRWD',  name:'CrowdStrike Holdings',   category:'GROWTH' },
+  { ticker:'NET',   name:'Cloudflare Inc',         category:'GROWTH' },
+  { ticker:'DDOG',  name:'Datadog Inc',            category:'GROWTH' },
+  { ticker:'MDB',   name:'MongoDB Inc',            category:'GROWTH' },
+  { ticker:'PANW',  name:'Palo Alto Networks',     category:'GROWTH' },
+  { ticker:'ZS',    name:'Zscaler Inc',            category:'GROWTH' },
+  { ticker:'COIN',  name:'Coinbase Global',        category:'GROWTH' },
+  { ticker:'MSTR',  name:'MicroStrategy Inc',      category:'GROWTH' },
+  { ticker:'HOOD',  name:'Robinhood Markets',      category:'GROWTH' },
+  { ticker:'RBLX',  name:'Roblox Corp',            category:'GROWTH' },
+  { ticker:'U',     name:'Unity Software',         category:'GROWTH' },
+  { ticker:'CELH',  name:'Celsius Holdings',       category:'GROWTH' },
+  { ticker:'IONQ',  name:'IonQ Inc',               category:'GROWTH' },
+  { ticker:'SPY',   name:'S&P 500 ETF',            category:'ETF' },
+  { ticker:'QQQ',   name:'Nasdaq 100 ETF',         category:'ETF' },
+  { ticker:'IWM',   name:'Russell 2000 ETF',       category:'ETF' },
+  { ticker:'SOXL',  name:'Semis 3x Bull ETF',      category:'ETF' },
+  { ticker:'TQQQ',  name:'QQQ 3x Bull ETF',        category:'ETF' },
+  { ticker:'XLK',   name:'Tech Sector ETF',        category:'SECTOR_ETF' },
+  { ticker:'XLF',   name:'Financial Sector ETF',   category:'SECTOR_ETF' },
+  { ticker:'XLE',   name:'Energy Sector ETF',      category:'SECTOR_ETF' },
+  { ticker:'XLV',   name:'Health Care ETF',        category:'SECTOR_ETF' },
+  { ticker:'XLI',   name:'Industrial ETF',         category:'SECTOR_ETF' },
+  { ticker:'XLC',   name:'Comm Services ETF',      category:'SECTOR_ETF' }
 ];
 
 // 5-minute result cache
@@ -2141,10 +2158,11 @@ function calcWinScore(bars) {
   else if (volRatio > 1.2) score += 10;
   else if (volRatio < 0.7) score -= 10;
 
-  // RSI sweet spot
-  if      (rsi >= 50 && rsi <= 65) score += 15;
-  else if (rsi >= 45 && rsi <= 70) score += 10;
-  else if (rsi > 75 || rsi < 35)  score -= 15;
+  // RSI sweet spot — RSI>80 is hard SKIP (overbought, never BUY)
+  if      (rsi > 80)               score -= 40;
+  else if (rsi >= 50 && rsi <= 75) score += 15;
+  else if (rsi >= 40 && rsi < 50)  score += 5;
+  else if (rsi < 40)               score -= 15;
 
   // Today's price action
   if      (todayChg > 2)  score += 15;
@@ -2180,15 +2198,15 @@ function renderScreenerGrid(data) {
   const grid = document.getElementById('screenerGrid');
   grid.innerHTML = '';
   if (!data.length) {
-    grid.innerHTML = '<div style="color:var(--text2);padding:40px;text-align:center">No setups score 60+ right now. Run SCREEN NOW to refresh.</div>';
+    grid.innerHTML = '<div style="color:var(--text2);padding:40px;text-align:center">No setups score 55+ right now. Run SCREEN NOW to refresh.</div>';
     return;
   }
   data.forEach(stock => {
     const s = stock._metrics;
     if (!s) return;
     const sl = scoreLabel(s.score);
-    const badgeText = s.score >= 75 ? 'BUY' : 'HOLD';
-    const badgeCls  = s.score >= 75 ? 'buy' : 'hold';
+    const badgeText = (s.score >= 75 && s.rsi <= 80) ? 'BUY' : (s.rsi > 80 ? 'SKIP' : 'HOLD');
+    const badgeCls  = (s.score >= 75 && s.rsi <= 80) ? 'buy' : 'hold';
     const chgColor  = s.todayChg >= 0 ? 'var(--teal)' : 'var(--red)';
     const chgSign   = s.todayChg >= 0 ? '+' : '';
     const entry     = parseFloat((s.cur * 1.001).toFixed(2));
@@ -2216,6 +2234,7 @@ function renderScreenerGrid(data) {
       </div>
       <div class="sc-row"><span class="sc-meta">Price</span><span class="sc-val">$${s.cur.toFixed(2)} <span style="font-size:8px;color:${s.priceSource==='Live'||s.priceSource==='Snapshot'?'var(--teal)':'var(--yellow)'}">${s.priceSource||'OHLC'}</span></span></div>
       <div class="sc-row"><span class="sc-meta">Today</span><span class="sc-val" style="color:${chgColor}">${chgSign}${s.todayChg.toFixed(2)}%</span></div>
+      <div class="sc-row"><span class="sc-meta">Pre-Mkt</span><span class="sc-val" style="color:${s.preMarketChg>=2?'var(--teal)':s.preMarketChg<0?'var(--red)':'inherit'}">${s.preMarketChg!=null?(s.preMarketChg>=0?'+':'')+s.preMarketChg.toFixed(2)+'%':'—'}</span></div>
       <div class="sc-row"><span class="sc-meta">Volume</span><span class="sc-val" style="color:${s.volRatio>1.5?'var(--teal)':'inherit'}">${s.volRatio.toFixed(2)}x avg</span></div>
       <div class="sc-row"><span class="sc-meta">RSI(14)</span><span class="sc-val" style="color:${s.rsi>70?'var(--red)':s.rsi>50?'var(--teal)':'inherit'}">${s.rsi.toFixed(0)}</span></div>
       <div class="sc-row"><span class="sc-meta">Above 21 EMA</span><span class="sc-val" style="color:${s.cur>s.ema21?'var(--teal)':'var(--red)'}"> ${s.cur>s.ema21?'✓':'✗'}</span></div>
@@ -2367,6 +2386,7 @@ function filterScreener(filter, el) {
   else if (filter === 'BREAKOUT')  filtered = filtered.filter(s => s._metrics?.patternCat === 'BREAKOUT');
   else if (filter === 'EMABOUNCE') filtered = filtered.filter(s => s._metrics?.patternCat === 'EMABOUNCE');
   else if (filter === 'HIGHVOL')   filtered = filtered.filter(s => (s._metrics?.volRatio||0) > 2.0);
+  else if (filter === 'MOMENTUM')  filtered = filtered.filter(s => (s._metrics?.preMarketChg||0) >= 2 && (s._metrics?.volRatio||0) >= 0.5);
   else if (filter === 'SECTOR') {
     // top 3 by score from sector ETFs
     const sectorTickers = ['XLK','XLF','XLE','XLV','XLI','XLC'];
@@ -2377,8 +2397,14 @@ function filterScreener(filter, el) {
       filtered = sameCat.slice(0, 6);
     }
   }
-  // Only show 60+
-  filtered = filtered.filter(s => (s._metrics?.score||0) >= 60);
+  // Only show 55+
+  filtered = filtered.filter(s => (s._metrics?.score||0) >= 55);
+  // Minimum 8: if fewer, fill from all screenerData sorted by score
+  if (filtered.length < 8) {
+    const rest = screenerData.filter(s => !filtered.includes(s) && (s._metrics?.score||0) >= 40)
+      .sort((a,b) => (b._metrics?.score||0) - (a._metrics?.score||0));
+    filtered = [...filtered, ...rest].slice(0, Math.max(filtered.length, 8));
+  }
   renderScreenerGrid(filtered);
 }
 
@@ -2388,7 +2414,9 @@ async function runScreener() {
   // 5-minute cache
   if (_screenerCache && Date.now() - _screenerCacheTime < 5 * 60 * 1000) {
     screenerData = _screenerCache;
-    renderScreenerGrid(screenerData.filter(s => (s._metrics?.score||0) >= 60));
+    let _cached = screenerData.filter(s => (s._metrics?.score||0) >= 55);
+    if (_cached.length < 8) { const _rest = screenerData.filter(s => !_cached.includes(s) && (s._metrics?.score||0) >= 40).sort((a,b)=>(b._metrics?.score||0)-(a._metrics?.score||0)); _cached = [..._cached, ..._rest].slice(0, Math.max(_cached.length, 8)); }
+    renderScreenerGrid(_cached);
     await updateMarketPulse();
     return;
   }
@@ -2458,9 +2486,16 @@ async function runScreener() {
           if (newsItems && newsItems.length > 0) metrics.score = Math.min(100, metrics.score + 10);
         } catch(e) {}
 
-        if (metrics.score >= 60) {
-          screenerData.push({ ...base, _metrics: metrics });
+        // Pre-market % = today's change vs yesterday close (from live price vs OHLC prev bar)
+        if (liveBarPrice && data.results.length >= 2) {
+          const prevClose = data.results[data.results.length - 2].c;
+          metrics.preMarketChg = prevClose > 0 ? ((liveBarPrice - prevClose) / prevClose) * 100 : null;
+        } else {
+          metrics.preMarketChg = metrics.todayChg; // fallback to today's change
         }
+
+        // Always collect all stocks; filter by 55+ at render time
+        screenerData.push({ ...base, _metrics: metrics });
       } catch(e) { /* skip silently */ }
       await new Promise(r=>setTimeout(r,1200));
     }
@@ -2470,7 +2505,12 @@ async function runScreener() {
     _screenerCache = screenerData;
     _screenerCacheTime = Date.now();
 
-    renderScreenerGrid(screenerData);
+    let toShow = screenerData.filter(s => (s._metrics?.score||0) >= 55);
+    if (toShow.length < 8) {
+      const rest = screenerData.filter(s => !toShow.includes(s) && (s._metrics?.score||0) >= 40).sort((a,b)=>(b._metrics?.score||0)-(a._metrics?.score||0));
+      toShow = [...toShow, ...rest].slice(0, Math.max(toShow.length, 8));
+    }
+    renderScreenerGrid(toShow);
   } catch(e) {
     showToast('Screener error: ' + e.message, 'error');
   } finally {
