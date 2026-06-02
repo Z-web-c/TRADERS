@@ -313,7 +313,7 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
 <div id="tabs">
   <div class="tabs-inner">
     <button class="tab-btn active" onclick="switchTab('projection',this)">⚡ PROJECTION ENGINE</button>
-    <button class="tab-btn" onclick="switchTab('screener',this)">🔍 STOCK SCREENER</button>
+    <button class="tab-btn" onclick="switchTab('screener',this)" id="screenerTabBtn">🔍 STOCK SCREENER <span id="screenerBadge" style="display:none;background:#ff9900;color:#000;border-radius:8px;padding:1px 6px;font-size:9px;font-weight:900;margin-left:4px">0</span></button>
     <button class="tab-btn" onclick="switchTab('quant',this)">🧮 QUANT ANALYZER</button>
     <button class="tab-btn" onclick="switchTab('premarket',this)">🌅 PRE-MARKET PREP</button>
     <button class="tab-btn" onclick="switchTab('journal',this)">📊 JOURNAL ANALYZER</button>
@@ -855,6 +855,7 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button id="pt2ScanBtn" class="btn btn-primary" style="font-size:13px;padding:10px 20px;background:var(--teal);color:#000;font-weight:800" onclick="pt2RunScan()">⚡ RUN AI SCAN NOW</button>
+        <button id="pt2AutoTradeBtn" class="btn btn-primary" style="font-size:13px;padding:10px 20px;background:#7c3aed;color:#fff;font-weight:800;border:none" onclick="pt2ScanAndAutoTrade()">🎯 SCAN &amp; AUTO-TRADE</button>
         <button class="btn btn-ghost" style="font-size:12px" onclick="pt2UpdatePositions()">⟳ UPDATE ALL POSITIONS</button>
         <button class="btn btn-ghost" style="font-size:11px;color:var(--red);border-color:var(--red)" onclick="pt2ResetAccount()">↺ RESET</button>
       </div>
@@ -890,6 +891,26 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
     </div>
     <div id="pt2PositionsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px">
       <div style="color:var(--text3);font-size:12px;padding:20px;text-align:center">No open positions. Run AI Scan to find trades.</div>
+    </div>
+  </div>
+
+  <!-- SECTION D2: AI ADVISER PANEL -->
+  <div id="pt2AdviserPanel" class="panel" style="margin-bottom:20px;background:#0a1628;border:2px solid #7c3aed">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <div class="panel-title" style="margin:0;color:#a78bfa">🧠 AI ADVISER — PORTFOLIO INTELLIGENCE</div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div id="pt2AdviserGrade" style="font-size:28px;font-weight:900;color:#a78bfa;font-family:Space Mono,monospace">—</div>
+        <div>
+          <div style="font-size:9px;color:var(--text3);font-weight:700">PORTFOLIO GRADE</div>
+          <div id="pt2AdviserUpdated" style="font-size:9px;color:var(--text3)">Not yet run</div>
+        </div>
+      </div>
+    </div>
+    <div id="pt2AdviserContent" style="font-size:11px;color:var(--text2);font-family:Space Mono,monospace;line-height:1.6">
+      <div style="color:var(--text3)">Run SCAN &amp; AUTO-TRADE or RUN AI SCAN to generate adviser report.</div>
+    </div>
+    <div id="pt2CapitalAlert" style="display:none;margin-top:12px;padding:12px;background:#ff000022;border:2px solid var(--red);border-radius:8px;color:var(--red);font-weight:800;font-size:12px;text-align:center">
+      🛑 CAPITAL PRESERVATION MODE — Portfolio down 3%+ today. All new trades HALTED.
     </div>
   </div>
 
@@ -2622,6 +2643,8 @@ async function updateMarketPulse() {
     if (spyChg > 0.5)       { pulseText = '🟢 BULLISH'; pulseColor = 'var(--teal)'; }
     else if (spyChg < -0.5) { pulseText = '🔴 BEARISH'; pulseColor = 'var(--red)'; bannerMsg = '⚠ MARKET IS DOWN TODAY — High risk for new buys. Paper trader will be extra selective.'; }
     else                    { pulseText = '🟡 NEUTRAL'; pulseColor = 'var(--yellow)'; }
+    const _pulse = spyChg > 0.5 ? 'BULLISH' : spyChg < -0.5 ? 'BEARISH' : 'NEUTRAL';
+    pt2UpdateMarketState(spyChg, qqqChg, _pulse);
     if (pulseEl) pulseEl.innerHTML = `<span style="color:${pulseColor};font-weight:800">${pulseText}</span>`;
     if (banner)  { banner.textContent = bannerMsg; banner.style.display = bannerMsg ? 'block' : 'none'; }
 
@@ -4187,7 +4210,249 @@ Raw JSON only. Start with {. No backticks.`,
   if (btn) { btn.disabled = false; btn.textContent = '⚡ RUN AI SCAN NOW'; }
 }
 
-// --- INIT ---
+// ══════════════════════════════════════════════════════════════
+// STRICT QUALITY GATES + SCAN & AUTO-TRADE + AI ADVISER
+// ══════════════════════════════════════════════════════════════
+
+let _marketState = { spyChg: null, qqqChg: null, pulse: 'UNKNOWN' };
+function pt2UpdateMarketState(spyChg, qqqChg, pulse) {
+  _marketState.spyChg = spyChg; _marketState.qqqChg = qqqChg; _marketState.pulse = pulse;
+}
+
+function pt2QualityGates(ticker, metrics) {
+  const failures = [];
+  const { score, rsi, cur, ema9, ema21, volRatio, todayChg } = metrics;
+  const change = todayChg ?? 0;
+
+  if ((score || 0) < 75)           failures.push(`Confidence ${score||0} < 75 required`);
+  if ((volRatio || 0) < 2.0)       failures.push(`Volume ${(volRatio||0).toFixed(2)}x < 2x required`);
+  if (rsi < 50 || rsi > 72)        failures.push(`RSI ${rsi.toFixed(0)} outside 50-72 window`);
+  if (cur <= ema9)                  failures.push(`Price $${cur.toFixed(2)} below EMA9 $${ema9.toFixed(2)}`);
+  if (cur <= ema21)                 failures.push(`Price $${cur.toFixed(2)} below EMA21 $${ema21.toFixed(2)}`);
+  if (_marketState.spyChg !== null && _marketState.spyChg < 0)
+                                    failures.push(`SPY down ${_marketState.spyChg.toFixed(2)}% — no buys in downtrend`);
+  if (change < -1)                  failures.push(`Stock down ${change.toFixed(2)}% — no falling knives`);
+  if (_marketState.pulse === 'BEARISH') failures.push(`Market Pulse BEARISH — no new longs`);
+  const vix = parseFloat(document.getElementById('pmVix')?.textContent) || 0;
+  if (vix > 25)                     failures.push(`VIX ${vix.toFixed(1)} > 25 — too volatile`);
+  const openCount = pt2GetTrades().filter(t => t.status === 'OPEN').length;
+  if (openCount >= 4)               failures.push(`At max 4 positions (${openCount} open)`);
+
+  // Capital preservation: show alert if portfolio down 3%+ today
+  const todayPnlEl = document.getElementById('pt2DayPnl');
+  const todayPnl = parseFloat(todayPnlEl?.textContent?.replace(/[$,+]/g,'') || '0');
+  const acct = pt2GetAccount();
+  if (acct && todayPnl < 0) {
+    const openTrades = pt2GetTrades().filter(t => t.status === 'OPEN');
+    const portfolioValue = acct.cash + openTrades.reduce((s,t)=>s+(t.current_price||t.fill_price)*t.shares,0);
+    if (todayPnl < -portfolioValue * 0.03) {
+      failures.push(`CAPITAL PRESERVATION: Portfolio down ${((Math.abs(todayPnl)/portfolioValue)*100).toFixed(1)}% today`);
+      const alert = document.getElementById('pt2CapitalAlert');
+      if (alert) alert.style.display = 'block';
+    }
+  }
+
+  return { pass: failures.length === 0, failures };
+}
+
+let _autoScanInterval = null;
+let _highConvictionCount = 0;
+
+function pt2StartAutoScan() {
+  if (_autoScanInterval) return;
+  pt2AddLog('🤖 Auto-scan started — checking every 5 min during market hours', 'scan');
+  _autoScanInterval = setInterval(() => {
+    if (!pt2IsMarketOpen() || _pt2ScanRunning) return;
+    const fresh = screenerData.filter(s => {
+      const m = s._metrics;
+      return m && m.score >= 75 && m.volRatio >= 2.0 && m.rsi >= 50 && m.rsi <= 72 && m.cur > m.ema9 && m.cur > m.ema21;
+    });
+    if (fresh.length > _highConvictionCount) {
+      _highConvictionCount = fresh.length;
+      const badge = document.getElementById('screenerBadge');
+      if (badge) { badge.textContent = fresh.length; badge.style.display = 'inline'; }
+      showToast(`🔥 ${fresh.length} HIGH CONVICTION setup${fresh.length>1?'s':''} found — check Screener`, 'success');
+    }
+  }, 5 * 60 * 1000);
+}
+
+function pt2CheckMarketOpenAndStart() {
+  if (!pt2IsMarketOpen()) return;
+  pt2StartAutoScan();
+  if (screenerData.length === 0 && getPolygonKey())
+    showToast('🌅 Market OPEN — auto-scanning for setups', 'info');
+}
+
+async function pt2ScanAndAutoTrade() {
+  if (_pt2ScanRunning) { showToast('Scan already running', 'info'); return; }
+  if (!getPolygonKey()) { showToast('Add Polygon API key first', 'error'); return; }
+  if (!window.ANTHROPIC_API_KEY) { showToast('Add Claude API key first', 'error'); return; }
+
+  const btn = document.getElementById('pt2AutoTradeBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ SCANNING...'; }
+  _pt2ScanRunning = true;
+
+  pt2AddLog('━━━ 🎯 SCAN & AUTO-TRADE — STRICT QUALITY GATES ━━━', 'scan');
+  pt2AddLog('Step 1/7: Refreshing market conditions...', 'scan');
+  await updateMarketPulse();
+
+  let candidates = [];
+  try { document.querySelectorAll('#screenerGrid [data-ticker]').forEach(el => { const t = el.getAttribute('data-ticker'); if (t) candidates.push(t.toUpperCase()); }); } catch(e) {}
+  if (candidates.length === 0) candidates = [...MASTER_WATCHLIST];
+  pt2AddLog(`Step 2/7: Scanning ${candidates.length} candidates with 9 strict gates...`, 'scan');
+
+  const allResults = [];
+
+  for (const ticker of candidates) {
+    try {
+      if (pt2GetTrades().find(t => t.status === 'OPEN' && t.ticker === ticker)) { pt2AddLog(`  ⏭ ${ticker} — already holding`, 'skip'); continue; }
+      const endDate   = new Date().toISOString().split('T')[0];
+      const startDate = new Date(Date.now() - 90*86400000).toISOString().split('T')[0];
+      const resp = await fetch(`https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${startDate}/${endDate}?adjusted=true&sort=asc&limit=120&apiKey=${getPolygonKey()}`);
+      if (!resp.ok) { await new Promise(r=>setTimeout(r,1200)); continue; }
+      const data = await resp.json();
+      if (!data.results || data.results.length < 20) { await new Promise(r=>setTimeout(r,1200)); continue; }
+      let livePrice = null;
+      try { const lpd = await PriceEngine.getPrice(ticker); if (lpd?.current > 0) livePrice = lpd.current; } catch(e) {}
+      if (livePrice) data.results[data.results.length-1] = { ...data.results[data.results.length-1], c: livePrice };
+      const metrics = calcWinScore(data.results);
+      if (!metrics) { await new Promise(r=>setTimeout(r,1200)); continue; }
+      const gateResult = pt2QualityGates(ticker, metrics);
+      allResults.push({ ticker, metrics, gateResult, livePrice: livePrice || metrics.cur });
+      if (gateResult.pass) pt2AddLog(`  ✅ ${ticker} — ALL GATES CLEARED | Score:${metrics.score} RSI:${metrics.rsi.toFixed(0)} Vol:${metrics.volRatio.toFixed(2)}x`, 'buy');
+      else pt2AddLog(`  ❌ ${ticker} — REJECTED: ${gateResult.failures[0]}`, 'skip');
+    } catch(e) { pt2AddLog(`  ⚠ ${ticker} — error: ${e.message?.slice(0,60)}`, 'warn'); }
+    await new Promise(r=>setTimeout(r,1200));
+  }
+
+  const passed = allResults.filter(r => r.gateResult.pass).sort((a,b) => b.metrics.score - a.metrics.score);
+  pt2AddLog(`Step 3/7: ${passed.length} passed, ${allResults.filter(r=>!r.gateResult.pass).length} rejected`, 'scan');
+  pt2AddLog(`Step 4/7: Ranking by conviction score...`, 'scan');
+  pt2AddLog(`Step 5/7: Top 3: ${passed.slice(0,3).map(r=>r.ticker).join(', ') || 'NONE — no trades will be placed'}`, 'scan');
+
+  let bought = 0;
+  for (const winner of passed.slice(0, 3)) {
+    const acct = pt2GetAccount(); if (!acct) break;
+    const openTrades = pt2GetTrades().filter(t => t.status === 'OPEN');
+    if (openTrades.length >= 4) { pt2AddLog('⛔ Max 4 positions — stopping', 'warn'); break; }
+    const { ticker, metrics, livePrice } = winner;
+    const fillPrice = parseFloat((livePrice * 1.001).toFixed(2));
+    const stop      = parseFloat((metrics.ema21 * 0.985).toFixed(2));
+    const target    = parseFloat((livePrice + (livePrice - stop) * 2.5).toFixed(2));
+    const portfolioValue = acct.cash + openTrades.reduce((s,t)=>s+(t.current_price||t.fill_price)*t.shares,0);
+    const riskDollars = portfolioValue * 0.01; // 1% risk per trade
+    let shares = Math.floor(riskDollars / Math.max(fillPrice - stop, 0.01));
+    shares = Math.min(shares, Math.floor(acct.cash * 0.20 / fillPrice));
+    shares = Math.max(shares, 1);
+    const totalCost = fillPrice * shares;
+    if (totalCost > acct.cash) { pt2AddLog(`❌ ${ticker} — Insufficient cash`, 'warn'); continue; }
+    const trade = {
+      id: 'pt2_' + Date.now() + '_' + ticker, ticker, status: 'OPEN', side: 'BUY',
+      shares, requested_price: fillPrice, fill_price: fillPrice,
+      slippage_cost: parseFloat((fillPrice * 0.001 * shares).toFixed(2)), spread_cost: 0,
+      total_cost: parseFloat(totalCost.toFixed(2)),
+      buy_date: new Date().toISOString(), buy_date_display: new Date().toLocaleString(),
+      stop_loss: stop, take_profit: target,
+      pattern: metrics.patternCat, grade: 'A', confidence: metrics.score,
+      ai_reasoning: `Auto-trade: cleared all 9 quality gates. Score ${metrics.score}, RSI ${metrics.rsi.toFixed(0)}, Vol ${metrics.volRatio.toFixed(2)}x`,
+      ai_invalidation: `Stop loss at $${stop}`,
+      risk_amount: parseFloat((shares * Math.max(fillPrice - stop, 0)).toFixed(2)),
+      reward_amount: parseFloat((shares * Math.max(target - fillPrice, 0)).toFixed(2)),
+      risk_reward: parseFloat(((target - fillPrice) / Math.max(fillPrice - stop, 0.01)).toFixed(2)),
+      current_price: fillPrice, unrealized_pnl: 0, avg_volume: metrics.avg20v || 5000000,
+      source: 'AUTO_TRADE', price_source: 'Live',
+      ai_checkins: [], ai_post_score: null,
+      sell_price: null, sell_date: null, sell_reason: null, realized_pnl: null
+    };
+    const allTrades = pt2GetTrades(); allTrades.push(trade); pt2SaveTrades(allTrades);
+    acct.cash -= totalCost; acct.total_trades = (acct.total_trades||0)+1; pt2SaveAccount(acct);
+    pt2AddLog(`💰 AUTO-BOUGHT — ${shares} ${ticker} @ $${fillPrice.toFixed(2)} | Stop $${stop} | Target $${target} | 1% risk`, 'buy');
+    showToast(`🎯 AUTO-TRADE: ${shares} ${ticker} @ $${fillPrice.toFixed(2)}`, 'success');
+    bought++; pt2AddEquityPoint(); pt2RenderPositions(); pt2UpdateCards();
+  }
+
+  pt2AddLog(`Step 6/7: ${bought} trade${bought!==1?'s':''} executed`, bought > 0 ? 'buy' : 'warn');
+  pt2AddLog(`Step 7/7: Generating AI Adviser briefing...`, 'scan');
+  await pt2GenerateAdviserBriefing(allResults, passed, bought);
+
+  pt2UpdateEquityChart(); pt2UpdateRealismReport();
+  const openNow = pt2GetTrades().filter(t => t.status === 'OPEN').length;
+  pt2AddLog(`━━━ ✅ COMPLETE — ${bought} bought | ${allResults.filter(r=>!r.gateResult.pass).length} rejected | ${openNow} positions open ━━━`, 'success');
+  _pt2ScanRunning = false;
+  if (btn) { btn.disabled = false; btn.textContent = '🎯 SCAN & AUTO-TRADE'; }
+}
+
+async function pt2GenerateAdviserBriefing(allResults, passed, boughtCount) {
+  const acct = pt2GetAccount();
+  if (!acct) { pt2RenderAdviserPanel(null, allResults, passed); return; }
+  if (!window.ANTHROPIC_API_KEY) { pt2RenderAdviserPanel(null, allResults, passed); return; }
+  try {
+    const openTrades = pt2GetTrades().filter(t => t.status === 'OPEN');
+    const portfolioValue = acct.cash + openTrades.reduce((s,t)=>s+(t.current_price||t.fill_price)*t.shares,0);
+    const returnPct = ((portfolioValue - 100000) / 100000) * 100;
+    const closedTrades = pt2GetTrades().filter(t => t.status === 'CLOSED');
+    const wins = closedTrades.filter(t => (t.realized_pnl||0) > 0).length;
+    const winRate = closedTrades.length > 0 ? Math.round(wins/closedTrades.length*100) + '%' : 'N/A';
+    const posSum = openTrades.map(t => `${t.ticker}: ${t.shares}sh @$${t.fill_price} P&L $${(t.unrealized_pnl||0).toFixed(2)} Stop $${t.stop_loss} Target $${t.take_profit}`).join('\n');
+    const rejSum = allResults.filter(r=>!r.gateResult.pass).slice(0,6).map(r=>`${r.ticker}: ${r.gateResult.failures[0]}`).join('\n');
+    const raw = await callClaude(
+      `You are the AI Adviser for EDGE//OS. Be concise, sharp, and actionable. No fluff. Plain text only, no markdown.`,
+      `Portfolio: $${portfolioValue.toFixed(0)} | Return: ${returnPct>=0?'+':''}${returnPct.toFixed(2)}% | Cash: $${acct.cash.toFixed(0)} | Win rate: ${winRate}/${closedTrades.length} trades
+Market: SPY ${_marketState.spyChg!==null?(_marketState.spyChg>=0?'+':'')+_marketState.spyChg.toFixed(2)+'%':'?'} | Pulse: ${_marketState.pulse}
+Open positions:\n${posSum||'None'}
+Just bought: ${passed.slice(0,3).map(r=>r.ticker).join(', ')||'none'}
+Rejected:\n${rejSum||'None'}
+
+Respond in this exact format:
+PORTFOLIO GRADE: [A/B/C/D/F]
+HEALTH SCORE: [0-100]
+WHAT WE BOUGHT: [1-2 sentences]
+WHAT WE REJECTED: [top 3 with reason, one line each]
+POSITION ACTIONS: [HOLD/TIGHTEN STOP/SELL for each open position, one line each]
+MARKET CONDITIONS: [2 sentences max]
+KEY INSIGHT: [one sharp observation]`, 1000);
+    pt2RenderAdviserPanel(raw, allResults, passed);
+  } catch(e) { pt2RenderAdviserPanel(null, allResults, passed); }
+}
+
+function pt2RenderAdviserPanel(aiText, allResults, passed) {
+  const panel = document.getElementById('pt2AdviserContent');
+  const gradeEl = document.getElementById('pt2AdviserGrade');
+  const updatedEl = document.getElementById('pt2AdviserUpdated');
+  if (!panel) return;
+  let grade = '—', healthColor = '#a78bfa';
+  if (aiText) {
+    const gm = aiText.match(/PORTFOLIO GRADE:\s*([A-F][+-]?)/i);
+    const hm = aiText.match(/HEALTH SCORE:\s*(\d+)/i);
+    if (gm) grade = gm[1].toUpperCase();
+    if (hm) { const h = parseInt(hm[1]); healthColor = h>=80?'var(--teal)':h>=60?'#f5a623':'var(--red)'; }
+  }
+  if (gradeEl) { gradeEl.textContent = grade; gradeEl.style.color = healthColor; }
+  if (updatedEl) updatedEl.textContent = new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
+
+  const passedList = passed.slice(0,3).map(r =>
+    `<div style="padding:4px 0;border-bottom:1px solid #1e304a"><span style="color:var(--teal);font-weight:700">${r.ticker}</span> <span style="color:var(--text3)">Score ${r.metrics.score} | RSI ${r.metrics.rsi.toFixed(0)} | Vol ${r.metrics.volRatio.toFixed(2)}x</span></div>`
+  ).join('');
+  const rejList = allResults.filter(r=>!r.gateResult.pass).slice(0,5).map(r =>
+    `<div style="padding:4px 0;border-bottom:1px solid #1e304a"><span style="color:var(--red)">${r.ticker}</span> <span style="color:var(--text3)">${r.gateResult.failures[0]}</span></div>`
+  ).join('');
+
+  panel.innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
+      <div style="padding:10px;background:#0d1f35;border-radius:6px">
+        <div style="color:var(--teal);font-weight:700;font-size:9px;letter-spacing:1px;margin-bottom:6px">✅ PASSED GATES (${passed.length})</div>
+        ${passedList||'<div style="color:var(--text3)">None passed all 9 gates</div>'}
+      </div>
+      <div style="padding:10px;background:#0d1f35;border-radius:6px">
+        <div style="color:var(--red);font-weight:700;font-size:9px;letter-spacing:1px;margin-bottom:6px">❌ REJECTED (${allResults.filter(r=>!r.gateResult.pass).length})</div>
+        ${rejList||'<div style="color:var(--text3)">No rejections</div>'}
+      </div>
+    </div>
+    ${aiText
+      ? `<div style="padding:12px;background:#0d1f35;border-radius:6px;white-space:pre-wrap;line-height:1.8;color:var(--text2)">${aiText.replace(/PORTFOLIO GRADE:[^\n]*/,'').replace(/HEALTH SCORE:[^\n]*/,'').trim()}</div>`
+      : '<div style="color:var(--text3);padding:8px">Add Claude API key to enable AI briefing.</div>'}
+  `;
+}
 function pt2Init() {
   pt2InitAccount();
   pt2UpdateCards();
@@ -4205,6 +4470,7 @@ function pt2Init() {
       if (el2) el2.textContent = `✓ Updated · ${t}`;
     });
   }
+  pt2CheckMarketOpenAndStart();
 }
 
 // Auto-refresh positions every 60 seconds while Paper Trader tab is active
