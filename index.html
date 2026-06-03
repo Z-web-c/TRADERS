@@ -2627,7 +2627,7 @@ async function runRocketWatch(chipEl) {
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:10px;font-family:Space Mono,monospace;margin-bottom:8px">
         <div><span style="color:var(--text3)">Move: </span><span style="color:${chgColor};font-weight:700">${r.preMarketChg>=0?'+':''}${r.preMarketChg.toFixed(1)}%</span></div>
-        <div><span style="color:var(--text3)">Vol: </span><span style="color:${r.volRatio>=5?'#ff9900':'var(--teal)';};font-weight:700">${r.volRatio.toFixed(1)}x${r.volRatio>=5?' 🔥':''}</span></div>
+        <div><span style="color:var(--text3)">Vol: </span><span style="color:${r.volRatio>=5?'#ff9900':'var(--teal)'};font-weight:700">${r.volRatio.toFixed(1)}x${r.volRatio>=5?' 🔥':''}</span></div>
         <div><span style="color:var(--text3)">RSI: </span><span style="color:${r.rsi<70?'var(--teal)':'var(--red)'}">${r.rsi.toFixed(0)}</span></div>
         <div><span style="color:var(--text3)">Avg Vol: </span><span>${(r.avg20v/1000).toFixed(0)}K</span></div>
       </div>
