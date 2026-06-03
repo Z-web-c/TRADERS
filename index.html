@@ -848,6 +848,15 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
 <!-- ============ PAPER TRADER TAB ============ -->
 <div id="tab-papertrader" class="tab-panel">
 
+  <!-- INNER TABS: PORTFOLIO | HISTORY -->
+  <div style="display:flex;gap:0;margin-bottom:20px;border-bottom:2px solid #1e304a">
+    <button id="pt2TabPortfolio" onclick="pt2SwitchInnerTab('portfolio')" style="padding:10px 24px;font-size:12px;font-weight:800;letter-spacing:1px;background:var(--teal);color:#000;border:none;border-radius:8px 8px 0 0;cursor:pointer;font-family:Space Mono,monospace">📊 PORTFOLIO</button>
+    <button id="pt2TabHistory" onclick="pt2SwitchInnerTab('history')" style="padding:10px 24px;font-size:12px;font-weight:800;letter-spacing:1px;background:#1e304a;color:var(--text3);border:none;border-radius:8px 8px 0 0;cursor:pointer;font-family:Space Mono,monospace;margin-left:4px">📋 TRADE HISTORY</button>
+  </div>
+
+  <!-- ══════ PORTFOLIO VIEW ══════ -->
+  <div id="pt2ViewPortfolio">
+
   <!-- SECTION A: METRIC CARDS -->
   <div id="pt2MetricCards" style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:20px">
     <div class="stat-card"><div class="stat-label">PORTFOLIO VALUE</div><div class="stat-value" id="pt2Portfolio">$100,000.00</div></div>
@@ -963,6 +972,31 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
       <div style="margin-top:16px" id="pt2GoLive"></div>
     </div>
   </div>
+
+  </div><!-- /pt2ViewPortfolio -->
+
+  <!-- ══════ HISTORY VIEW ══════ -->
+  <div id="pt2ViewHistory" style="display:none">
+
+    <!-- CUMULATIVE P&L BANNER -->
+    <div id="pt2HistoryBanner" style="display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:20px">
+      <div class="stat-card"><div class="stat-label">TOTAL P&L</div><div class="stat-value" id="pt2HistTotalPnl" style="color:var(--teal)">$0.00</div></div>
+      <div class="stat-card"><div class="stat-label">WIN RATE</div><div class="stat-value" id="pt2HistWinRate">—</div></div>
+      <div class="stat-card"><div class="stat-label">TRADES</div><div class="stat-value" id="pt2HistTradeCount">0</div></div>
+      <div class="stat-card"><div class="stat-label">AVG WIN</div><div class="stat-value" id="pt2HistAvgWin" style="color:var(--teal)">$0</div></div>
+      <div class="stat-card"><div class="stat-label">AVG LOSS</div><div class="stat-value" id="pt2HistAvgLoss" style="color:var(--red)">$0</div></div>
+    </div>
+
+    <!-- TRADE CARDS — visual, easy to scan -->
+    <div id="pt2HistoryEmpty" style="color:var(--text3);font-size:13px;padding:40px;text-align:center;display:none">No completed trades yet. Close a position to see it here.</div>
+    <div id="pt2HistoryCards" style="display:flex;flex-direction:column;gap:10px"></div>
+
+    <!-- EXPORT -->
+    <div style="margin-top:16px;display:flex;justify-content:flex-end">
+      <button class="btn btn-ghost" style="font-size:11px" onclick="pt2ExportCSV()">⬇ EXPORT ALL TRADES AS CSV</button>
+    </div>
+
+  </div><!-- /pt2ViewHistory -->
 
 </div>
 <!-- /PAPER TRADER TAB -->
@@ -4504,6 +4538,121 @@ async function pt2RenderPositions() {
         <button class="btn btn-ghost" style="flex:1;font-size:10px;padding:6px;color:var(--red);border-color:var(--red)" onclick="pt2ManualSell('${t.id}')">💸 SELL NOW</button>
         <button class="btn btn-ghost" style="flex:1;font-size:10px;padding:6px" onclick="document.getElementById('projTicker').value='${t.ticker}';switchTab('projection',document.querySelector('.tab-btn'))">📈 VIEW CHART</button>
       </div>
+    </div>`;
+  }).join('');
+}
+
+// --- INNER TAB SWITCHER ---
+function pt2SwitchInnerTab(tab) {
+  const isHistory = tab === 'history';
+  document.getElementById('pt2ViewPortfolio').style.display = isHistory ? 'none' : '';
+  document.getElementById('pt2ViewHistory').style.display   = isHistory ? '' : 'none';
+  document.getElementById('pt2TabPortfolio').style.background = isHistory ? '#1e304a' : 'var(--teal)';
+  document.getElementById('pt2TabPortfolio').style.color    = isHistory ? 'var(--text3)' : '#000';
+  document.getElementById('pt2TabHistory').style.background = isHistory ? 'var(--teal)' : '#1e304a';
+  document.getElementById('pt2TabHistory').style.color      = isHistory ? '#000' : 'var(--text3)';
+  if (isHistory) pt2RenderHistory();
+}
+
+// --- TRADE HISTORY VIEW ---
+function pt2RenderHistory() {
+  const trades = pt2GetTrades();
+  const closed = trades.filter(t => t.status === 'CLOSED').sort((a,b) => new Date(b.sell_date||0) - new Date(a.sell_date||0));
+
+  const emptyEl = document.getElementById('pt2HistoryEmpty');
+  const cardsEl = document.getElementById('pt2HistoryCards');
+  if (!cardsEl) return;
+
+  if (!closed.length) {
+    if (emptyEl) emptyEl.style.display = 'block';
+    cardsEl.innerHTML = '';
+    return;
+  }
+  if (emptyEl) emptyEl.style.display = 'none';
+
+  // Compute summary stats
+  const totalPnl   = closed.reduce((s,t) => s + (t.realized_pnl||0), 0);
+  const wins       = closed.filter(t => (t.realized_pnl||0) >= 0);
+  const losses     = closed.filter(t => (t.realized_pnl||0) < 0);
+  const winRate    = closed.length ? ((wins.length / closed.length) * 100).toFixed(1) : '—';
+  const avgWin     = wins.length  ? wins.reduce((s,t)=>s+(t.realized_pnl||0),0) / wins.length : 0;
+  const avgLoss    = losses.length ? Math.abs(losses.reduce((s,t)=>s+(t.realized_pnl||0),0) / losses.length) : 0;
+
+  const pnlColor = totalPnl >= 0 ? 'var(--teal)' : 'var(--red)';
+  const setEl = (id, v) => { const el = document.getElementById(id); if (el) el.innerHTML = v; };
+  setEl('pt2HistTotalPnl',    `<span style="color:${pnlColor}">${totalPnl>=0?'+':''}$${Math.abs(totalPnl).toFixed(2)}</span>`);
+  setEl('pt2HistWinRate',     `<span style="color:${parseFloat(winRate)>=50?'var(--teal)':'var(--red)'}">${winRate}%</span>`);
+  setEl('pt2HistTradeCount',  `${closed.length} <span style="font-size:11px;color:var(--text3)">(${wins.length}W / ${losses.length}L)</span>`);
+  setEl('pt2HistAvgWin',      `<span style="color:var(--teal)">+$${avgWin.toFixed(0)}</span>`);
+  setEl('pt2HistAvgLoss',     `<span style="color:var(--red)">-$${avgLoss.toFixed(0)}</span>`);
+
+  // Build running cumulative P&L for each row
+  let runningPnl = 0;
+  const rows = [...closed].reverse(); // oldest first for running sum
+  const cumPnlByTrade = rows.map(t => { runningPnl += (t.realized_pnl||0); return runningPnl; });
+
+  // Render cards newest-first
+  cardsEl.innerHTML = closed.map((t, i) => {
+    const win       = (t.realized_pnl||0) >= 0;
+    const pnl       = t.realized_pnl || 0;
+    const pnlPct    = t.realized_pnl_pct || (t.fill_price > 0 ? ((t.sell_price - t.fill_price) / t.fill_price * 100) : 0);
+    const cumIdx    = closed.length - 1 - i; // index in oldest-first array
+    const cumPnl    = cumPnlByTrade[cumIdx] || 0;
+    const buyDate   = t.buy_date_display  || (t.buy_date  ? new Date(t.buy_date).toLocaleDateString()  : '—');
+    const sellDate  = t.sell_date_display || (t.sell_date ? new Date(t.sell_date).toLocaleDateString() : '—');
+    const daysHeld  = t.days_held ?? '?';
+    const entry     = t.fill_price    || 0;
+    const exit      = t.sell_price    || 0;
+    const shares    = t.shares        || 0;
+    const invested  = parseFloat((entry * shares).toFixed(2));
+    const exitVal   = parseFloat((exit  * shares).toFixed(2));
+    const barWidth  = Math.min(100, Math.abs(pnlPct) * 5); // 20% = full bar
+    const cumColor  = cumPnl >= 0 ? 'var(--teal)' : 'var(--red)';
+    const winBorder = win ? 'var(--teal)' : 'var(--red)';
+
+    return `
+    <div style="background:#0d1b2e;border:1px solid ${winBorder}33;border-left:4px solid ${winBorder};border-radius:8px;padding:14px 16px">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+
+        <!-- Left: ticker + result badge -->
+        <div style="min-width:80px">
+          <div style="font-size:20px;font-weight:900;font-family:Space Mono,monospace;color:var(--text)">${t.ticker}</div>
+          <div style="margin-top:3px">
+            <span style="font-size:9px;font-weight:800;padding:2px 8px;border-radius:3px;background:${win?'#00e5b022':'#ff000022'};color:${winBorder};letter-spacing:1px">${win?'WIN ✓':'LOSS ✗'}</span>
+          </div>
+        </div>
+
+        <!-- Centre: dominant P&L numbers -->
+        <div style="flex:1;min-width:140px">
+          <div style="font-size:32px;font-weight:900;color:${winBorder};line-height:1;letter-spacing:-1px">${win?'+':''}${pnlPct.toFixed(2)}%</div>
+          <div style="font-size:16px;font-weight:700;color:${winBorder};margin-top:2px">${win?'+':''}$${Math.abs(pnl).toFixed(2)}</div>
+          <!-- Progress bar -->
+          <div style="margin-top:6px;height:4px;background:#1e304a;border-radius:2px;overflow:hidden">
+            <div style="height:100%;width:${barWidth}%;background:${winBorder};border-radius:2px"></div>
+          </div>
+        </div>
+
+        <!-- Right: trade detail grid -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;font-size:10px;min-width:220px">
+          <div style="color:var(--text3)">Entry</div>  <div style="font-weight:700;font-family:Space Mono,monospace">$${entry.toFixed(2)}</div>
+          <div style="color:var(--text3)">Exit</div>   <div style="font-weight:700;font-family:Space Mono,monospace">$${exit.toFixed(2)}</div>
+          <div style="color:var(--text3)">Shares</div> <div style="font-weight:700">${shares}</div>
+          <div style="color:var(--text3)">Held</div>   <div style="font-weight:700">${daysHeld} day${daysHeld===1?'':'s'}</div>
+          <div style="color:var(--text3)">Invested</div> <div style="font-family:Space Mono,monospace">$${invested.toLocaleString()}</div>
+          <div style="color:var(--text3)">Exit value</div> <div style="color:${winBorder};font-family:Space Mono,monospace">$${exitVal.toLocaleString()}</div>
+          <div style="color:var(--text3)">Bought</div> <div>${buyDate}</div>
+          <div style="color:var(--text3)">Sold</div>   <div>${sellDate}</div>
+        </div>
+
+        <!-- Far right: running cumulative P&L -->
+        <div style="text-align:right;min-width:100px">
+          <div style="font-size:9px;color:var(--text3);font-weight:700;letter-spacing:1px;margin-bottom:2px">CUMULATIVE P&L</div>
+          <div style="font-size:18px;font-weight:900;color:${cumColor};font-family:Space Mono,monospace">${cumPnl>=0?'+':''}$${Math.abs(cumPnl).toFixed(0)}</div>
+          <div style="font-size:9px;color:var(--text3);margin-top:2px">after ${closed.length-i} trade${closed.length-i===1?'':'s'}</div>
+        </div>
+
+      </div>
+      ${t.sell_reason ? `<div style="margin-top:8px;padding:6px 8px;background:#070c14;border-radius:4px;font-size:10px;color:var(--text3)">Sold: ${t.sell_reason}</div>` : ''}
     </div>`;
   }).join('');
 }
