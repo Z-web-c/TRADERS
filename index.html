@@ -517,10 +517,22 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
     <div class="chip" onclick="filterScreener('EMABOUNCE',this)">📐 EMA BOUNCES</div>
     <div class="chip" onclick="filterScreener('HIGHVOL',this)">🔥 HIGH VOLUME</div>
     <div class="chip" onclick="filterScreener('MOMENTUM',this)">🌅 MORNING MOMENTUM</div>
+    <div class="chip" onclick="runRocketWatch(this)">🚀 ROCKET WATCH</div>
   </div>
 
   <div id="screenerLoading" class="loading"><div class="spinner"></div>SCANNING UNIVERSE...</div>
   <div id="screenerGrid" class="screener-grid"></div>
+
+  <!-- ROCKET WATCH -->
+  <div id="rocketWatchSection" style="display:none;margin-top:20px">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
+      <div style="font-size:14px;font-weight:800;color:#ff9900;letter-spacing:1px">🚀 ROCKET WATCH — LOW FLOAT MOMENTUM HUNTERS</div>
+      <div id="rocketWatchLoading" style="display:none;font-size:10px;color:var(--text3)">⟳ Scanning...</div>
+    </div>
+    <div style="font-size:11px;color:var(--text3);margin-bottom:14px">Scanning for small/mid cap stocks with pre-market momentum, low float, and catalysts — the next XOS, SDOT, LASE before they explode.</div>
+    <div id="rocketWatchGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px"></div>
+    <div id="rocketWatchEmpty" style="display:none;color:var(--text3);padding:30px;text-align:center;font-size:12px">No ROCKET WATCH candidates found. Try running during pre-market or early market hours.</div>
+  </div>
 
   <!-- Custom Screener -->
   <hr class="divider">
@@ -2266,6 +2278,15 @@ function renderScreenerGrid(data) {
     const stop      = parseFloat((s.ema21 * 0.985).toFixed(2));
     const target    = parseFloat((s.cur + (s.cur - stop) * 2.5).toFixed(2));
     const rr        = ((target - entry) / Math.max(entry - stop, 0.01)).toFixed(1);
+    // Smart position sizing: 5% default, 8% high conviction, 10% elite
+    const acctVal   = (() => { try { const a = pt2GetAccount(); const t = pt2GetTrades().filter(x=>x.status==='OPEN'); return a ? a.cash + t.reduce((s,x)=>s+(x.current_price||x.fill_price)*x.shares,0) : 100000; } catch(e) { return 100000; } })();
+    const posPct    = s.score >= 95 ? 0.10 : s.score >= 85 ? 0.08 : 0.05;
+    const posLabel  = s.score >= 95 ? '10% ELITE' : s.score >= 85 ? '8% HIGH CONV' : '5% DEFAULT';
+    const posColor  = s.score >= 95 ? '#00e5b0' : s.score >= 85 ? '#f5a623' : 'var(--text3)';
+    const posDollars = Math.min(acctVal * posPct, acctVal * 0.15); // cap at 15%
+    const posShares  = Math.max(1, Math.floor(posDollars / entry));
+    const projProfit = parseFloat(((target - entry) * posShares).toFixed(0));
+    const projLoss   = parseFloat(((entry - stop) * posShares).toFixed(0));
 
     const card = document.createElement('div');
     card.className = `screener-card ${badgeCls}`;
@@ -2303,11 +2324,23 @@ function renderScreenerGrid(data) {
       <div class="sc-row"><span class="sc-meta">Consolidation</span><span class="sc-val" style="color:${(s.consolidationRangePct||999)<=3?'var(--teal)':'var(--text3)'}">${s.consolidationRangePct!=null?s.consolidationRangePct.toFixed(1)+'% range':'—'}</span></div>
       <div class="sc-row"><span class="sc-meta">Move Potential</span><span class="sc-val" style="color:var(--teal)">~${s.movePotentialPct??'?'}%</span></div>
       <div style="margin-top:8px;padding:8px;background:var(--bg3);border-radius:6px;font-size:10px">
-        <div style="color:var(--text2);font-weight:700;margin-bottom:4px">SUGGESTED TRADE</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <span style="color:var(--text2);font-weight:700">SUGGESTED TRADE</span>
+          <span style="color:${posColor};font-weight:800;font-size:9px">${posLabel}</span>
+        </div>
         <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">Entry</span><span style="color:var(--teal)">$${entry}</span></div>
         <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">Stop</span><span style="color:var(--red)">$${stop}</span></div>
         <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">Target</span><span style="color:var(--teal)">$${target}</span></div>
         <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">R/R</span><span>${rr}R</span></div>
+        <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">Size</span><span style="color:${posColor}">${posShares} shares ($${Math.round(posDollars).toLocaleString()})</span></div>
+        <div style="margin-top:6px;padding:6px;background:#00e5b011;border-radius:4px;display:flex;justify-content:space-between;align-items:center">
+          <span style="color:var(--text3)">If target hit</span>
+          <span style="color:var(--teal);font-weight:800">+$${projProfit.toLocaleString()} profit</span>
+        </div>
+        <div style="padding:2px 6px 0;display:flex;justify-content:space-between">
+          <span style="color:var(--text3)">If stopped out</span>
+          <span style="color:var(--red)">-$${projLoss.toLocaleString()}</span>
+        </div>
       </div>
       <div id="sc-pattern-${stock.ticker}" style="margin-top:8px;font-size:10px;color:var(--text3);min-height:36px">Loading pattern...</div>
       <button id="sc-buy-${stock.ticker}" onclick="screenerSendToPaperTrader('${stock.ticker}',${s.score},${entry},${stop},${target},this)" style="margin-top:10px;width:100%;padding:8px;background:var(--teal);color:#000;border:none;border-radius:6px;font-size:11px;font-weight:800;cursor:pointer">⚡ SEND TO PAPER TRADER</button>
@@ -2362,11 +2395,11 @@ function screenerSendToPaperTrader(ticker, score, entry, stop, target, btnEl) {
   const fillPrice = parseFloat((fillBase * 1.001).toFixed(2)); // 0.1% slippage
   const priceSource = 'Screener';
 
-  // Risk sizing: 2% of portfolio, capped at 20% of cash
+  // Smart position sizing: 5% default, 8% high conviction (85+), 10% elite (95+), max 15%
   const portfolioValue = acct.cash + trades.filter(t=>t.status==='OPEN').reduce((s,t)=>(s+(t.current_price||t.fill_price)*t.shares),0);
-  const riskDollars   = portfolioValue * 0.02;
-  const riskPerShare  = Math.max(fillPrice - stop, 0.01);
-  let shares = Math.floor(riskDollars / riskPerShare);
+  const posPct     = score >= 95 ? 0.10 : score >= 85 ? 0.08 : 0.05;
+  const posDollars = Math.min(portfolioValue * posPct, portfolioValue * 0.15);
+  let shares = Math.max(1, Math.floor(posDollars / fillPrice));
   const maxCost = acct.cash * 0.20;
   shares = Math.min(shares, Math.floor(maxCost / fillPrice));
   shares = Math.max(shares, 1);
@@ -2458,6 +2491,156 @@ function screenerSendToPaperTrader(ticker, score, entry, stop, target, btnEl) {
       pt2RenderPositions(); pt2UpdateCards();
     }
   }).catch(() => {});
+}
+
+// ══════════════════════════════════════════════════════════════
+// ROCKET WATCH — Low Float Momentum Hunters
+// ══════════════════════════════════════════════════════════════
+
+// Tickers to scan for rocket candidates: small/mid cap, $1-$20 range
+const ROCKET_WATCH_LIST = [
+  'IONQ','RGTI','QBTS','QUBT','ARQT','ACHR','JOBY','LILM','EVTL',
+  'RKLB','SPCE','MNTS','ASTS','LUNR','RDW','VORB','BKSY','OSAT',
+  'CODA','NKLA','FSR','WKHS','RIDE','GOEV','XPEV','NIO','LI',
+  'HOOD','CLOV','WISH','SOFI','AFRM','UPST','PROG','BBIG','PHUN',
+  'MVIS','IDEX','ILUS','NXTP','VERB','SHOT','HOLO','CODA','FFIE',
+  'MULN','XELA','MMAT','IMPP','SHPH','TNXP','SIGA','NVAX','BNTX'
+];
+
+function calcRocketScore(bars, preMarketChg, volRatio, price) {
+  // Launch probability: vol surge 40% + pre-market move 35% + RSI building 25%
+  const closes = bars.map(b => b.c);
+  const rsi    = screenerRSI(closes);
+  const vols   = bars.map(b => b.v);
+  const avg20v = vols.slice(-20).reduce((a,b)=>a+b,0) / 20;
+  const ema9   = screenerEMA(closes, 9);
+  const ema21  = screenerEMA(closes, 21);
+  const cur    = closes[closes.length-1];
+
+  const volScore  = Math.min(100, (volRatio / 8) * 100) * 0.40;
+  const moveScore = Math.min(100, (Math.abs(preMarketChg) / 30) * 100) * 0.35;
+  const rsiScore  = (rsi >= 50 && rsi < 70) ? 100 : (rsi >= 40 && rsi < 80) ? 60 : 20;
+  const launchScore = Math.round(Math.min(100, volScore + moveScore + rsiScore * 0.25));
+
+  // Estimated move range based on vol/float proxy
+  const lowFloatProxy = avg20v < 2000000; // low volume = likely low float
+  const moveRangeLow  = Math.round(preMarketChg * 1.5);
+  const moveRangeHigh = Math.round(preMarketChg * (lowFloatProxy ? 6 : 3));
+
+  return { launchScore, rsi, ema9, ema21, cur, avg20v, moveRangeLow, moveRangeHigh, lowFloatProxy };
+}
+
+async function runRocketWatch(chipEl) {
+  // Toggle chip active state
+  document.querySelectorAll('#screenerFilter .chip').forEach(c => c.classList.remove('active'));
+  if (chipEl) chipEl.classList.add('active');
+
+  const section = document.getElementById('rocketWatchSection');
+  const loadEl  = document.getElementById('rocketWatchLoading');
+  const grid    = document.getElementById('rocketWatchGrid');
+  const emptyEl = document.getElementById('rocketWatchEmpty');
+
+  if (section) section.style.display = 'block';
+  if (loadEl)  loadEl.style.display  = 'inline';
+  if (grid)    grid.innerHTML = '';
+  if (emptyEl) emptyEl.style.display = 'none';
+
+  if (!getPolygonKey()) {
+    showToast('Add Polygon API key to run Rocket Watch', 'error');
+    if (loadEl) loadEl.style.display = 'none';
+    return;
+  }
+
+  const results = [];
+
+  for (const ticker of ROCKET_WATCH_LIST.slice(0, 30)) {
+    try {
+      const endDate   = new Date().toISOString().split('T')[0];
+      const startDate = new Date(Date.now() - 60*86400000).toISOString().split('T')[0];
+      const resp = await fetch(`https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${startDate}/${endDate}?adjusted=true&sort=asc&limit=60&apiKey=${getPolygonKey()}`);
+      if (!resp.ok) { await new Promise(r=>setTimeout(r,1200)); continue; }
+      const data = await resp.json();
+      if (!data.results || data.results.length < 10) { await new Promise(r=>setTimeout(r,1200)); continue; }
+
+      const bars  = data.results;
+      const vols  = bars.map(b => b.v);
+      const cur   = bars[bars.length-1].c;
+      const prev  = bars[bars.length-2].c;
+      const avg20v = vols.slice(-20).reduce((a,b)=>a+b,0) / 20;
+      const todayV = vols[vols.length-1];
+      const volRatio = todayV / Math.max(avg20v, 1);
+      const preMarketChg = ((cur - prev) / prev) * 100;
+
+      // Price filter: $1–$50 range (wider to catch more movers)
+      if (cur < 1 || cur > 50) { await new Promise(r=>setTimeout(r,600)); continue; }
+      // Min vol surge or move to qualify
+      if (volRatio < 2 && Math.abs(preMarketChg) < 5) { await new Promise(r=>setTimeout(r,600)); continue; }
+
+      const rocket = calcRocketScore(bars, preMarketChg, volRatio, cur);
+
+      // Fetch news catalyst via Yahoo Finance (via getStockNews shim)
+      let catalyst = 'No recent catalyst found';
+      try {
+        const news = await getStockNews(ticker);
+        if (news && news.length > 0) catalyst = news[0].headline?.slice(0, 80) || catalyst;
+      } catch(e) {}
+
+      results.push({ ticker, cur, prev, volRatio, preMarketChg, avg20v, catalyst, ...rocket });
+    } catch(e) {}
+    await new Promise(r=>setTimeout(r,1200));
+  }
+
+  if (loadEl) loadEl.style.display = 'none';
+
+  results.sort((a,b) => b.launchScore - a.launchScore);
+  const top = results.filter(r => r.launchScore >= 30);
+
+  if (top.length === 0) {
+    if (emptyEl) emptyEl.style.display = 'block';
+    return;
+  }
+
+  top.forEach(r => {
+    const scoreColor = r.launchScore >= 75 ? '#ff9900' : r.launchScore >= 50 ? '#f5a623' : '#888';
+    const chgColor   = r.preMarketChg >= 0 ? 'var(--teal)' : 'var(--red)';
+    const floatLabel = r.lowFloatProxy ? '🔥 LOW FLOAT' : 'MID FLOAT';
+    const floatColor = r.lowFloatProxy ? '#ff9900' : 'var(--text3)';
+    const acctVal    = (() => { try { const a = pt2GetAccount(); return a ? a.cash : 100000; } catch(e) { return 100000; } })();
+    const posDollars = Math.min(acctVal * 0.05, acctVal * 0.15);
+    const posShares  = Math.max(1, Math.floor(posDollars / r.cur));
+    const projTarget = parseFloat((r.cur * (1 + r.moveRangeHigh / 100)).toFixed(2));
+    const projProfit = Math.round((projTarget - r.cur) * posShares);
+
+    const card = document.createElement('div');
+    card.style.cssText = `background:var(--bg2);border:1px solid #ff990033;border-left:3px solid ${scoreColor};border-radius:8px;padding:14px`;
+    card.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px">
+        <div style="font-size:18px;font-weight:900;color:#ff9900;font-family:Space Mono,monospace">${r.ticker}</div>
+        <div style="text-align:right">
+          <div style="font-size:22px;font-weight:900;color:${scoreColor};line-height:1">${r.launchScore}</div>
+          <div style="font-size:8px;color:${scoreColor};font-weight:800">LAUNCH PROB</div>
+        </div>
+      </div>
+      <div style="font-size:11px;color:${floatColor};font-weight:700;margin-bottom:8px">${floatLabel} · $${r.cur.toFixed(2)}</div>
+      <div style="font-size:10px;padding:6px;background:#ff990011;border-radius:5px;margin-bottom:8px;color:var(--text2);line-height:1.4">
+        <span style="color:#ff9900;font-weight:700">CATALYST: </span>${r.catalyst}
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:10px;font-family:Space Mono,monospace;margin-bottom:8px">
+        <div><span style="color:var(--text3)">Move: </span><span style="color:${chgColor};font-weight:700">${r.preMarketChg>=0?'+':''}${r.preMarketChg.toFixed(1)}%</span></div>
+        <div><span style="color:var(--text3)">Vol: </span><span style="color:${r.volRatio>=5?'#ff9900':'var(--teal)';};font-weight:700">${r.volRatio.toFixed(1)}x${r.volRatio>=5?' 🔥':''}</span></div>
+        <div><span style="color:var(--text3)">RSI: </span><span style="color:${r.rsi<70?'var(--teal)':'var(--red)'}">${r.rsi.toFixed(0)}</span></div>
+        <div><span style="color:var(--text3)">Avg Vol: </span><span>${(r.avg20v/1000).toFixed(0)}K</span></div>
+      </div>
+      <div style="padding:7px;background:var(--bg3);border-radius:5px;font-size:10px;margin-bottom:8px">
+        <div style="color:var(--text2);font-weight:700;margin-bottom:4px">PROJECTED MOVE</div>
+        <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">Range</span><span style="color:#ff9900">+${r.moveRangeLow}% to +${r.moveRangeHigh}%</span></div>
+        <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">If target hit</span><span style="color:var(--teal);font-weight:800">+$${projProfit.toLocaleString()}</span></div>
+        <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">Target price</span><span style="color:var(--teal)">$${projTarget}</span></div>
+      </div>
+      <button onclick="screenerSendToPaperTrader('${r.ticker}',${r.launchScore},${r.cur},${parseFloat((r.cur*0.90).toFixed(2))},${projTarget},this)" style="width:100%;padding:7px;background:#ff9900;color:#000;border:none;border-radius:5px;font-size:11px;font-weight:800;cursor:pointer">🚀 SEND TO PAPER TRADER</button>
+    `;
+    if (grid) grid.appendChild(card);
+  });
 }
 
 function filterScreener(filter, el) {
@@ -4363,8 +4546,10 @@ async function pt2ScanAndAutoTrade(opts = {}) {
     const stop      = parseFloat((metrics.ema21 * 0.985).toFixed(2));
     const target    = parseFloat((livePrice + (livePrice - stop) * 2.5).toFixed(2));
     const portfolioValue = acct.cash + openTrades.reduce((s,t)=>s+(t.current_price||t.fill_price)*t.shares,0);
-    const riskDollars = portfolioValue * 0.01 * positionMult; // 1% risk, scaled by time window
-    let shares = Math.floor(riskDollars / Math.max(fillPrice - stop, 0.01));
+    // Smart sizing: 5/8/10% by score, scaled by time window positionMult, capped at 15%
+    const smartPct   = metrics.score >= 95 ? 0.10 : metrics.score >= 85 ? 0.08 : 0.05;
+    const riskDollars = Math.min(portfolioValue * smartPct * positionMult, portfolioValue * 0.15);
+    let shares = Math.max(1, Math.floor(riskDollars / fillPrice));
     shares = Math.min(shares, Math.floor(acct.cash * 0.20 / fillPrice));
     shares = Math.max(shares, 1);
     const totalCost = fillPrice * shares;
