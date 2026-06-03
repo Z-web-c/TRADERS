@@ -2270,8 +2270,18 @@ function renderScreenerGrid(data) {
     const s = stock._metrics;
     if (!s) return;
     const sl = scoreLabel(s.score);
-    const badgeText = (s.score >= 75 && s.rsi <= 80) ? 'BUY' : (s.rsi > 80 ? 'SKIP' : 'HOLD');
-    const badgeCls  = (s.score >= 75 && s.rsi <= 80) ? 'buy' : 'hold';
+    // Hard rejection rules — any failure = SKIP, never BUY
+    const spyOk    = (_marketState.spyChg === null || _marketState.spyChg >= -0.1);
+    const hardSkip = s.todayChg < -2          // down more than 2% = auto skip
+                  || s.todayChg <= 0          // must be up on the day
+                  || (s.volRatio || 0) < 1.5  // volume surge minimum 1.5x
+                  || !spyOk                   // SPY must be green or flat
+                  || (s.movePotentialPct || 0) < 2  // move potential 2%+ required
+                  || s.score < 75             // win score 75+ required
+                  || s.rsi > 80;              // overbought
+
+    const badgeText = hardSkip ? 'SKIP' : 'BUY';
+    const badgeCls  = hardSkip ? 'hold' : 'buy';
     const chgColor  = s.todayChg >= 0 ? 'var(--teal)' : 'var(--red)';
     const chgSign   = s.todayChg >= 0 ? '+' : '';
     const entry     = parseFloat((s.cur * 1.001).toFixed(2));
@@ -2852,10 +2862,12 @@ async function runCustomScreener() {
   document.getElementById('customOutput').style.display = 'none';
   document.getElementById('customLoading').classList.add('show');
 
-  const CUSTOM_SYSTEM = `You are a professional swing trader focused on high-probability setups with liquid stocks. Only recommend stocks with average daily volume above 5 million shares. Focus on clear technical patterns with volume confirmation: breakouts, EMA bounces, bull flags. No micro-caps, no penny stocks, no binary events. For each setup provide: ticker, pattern name, why the setup is high probability NOW, suggested entry/stop/target, and estimated win probability %.`;
+  const CUSTOM_SYSTEM = `You are a professional swing trader. The user will describe exactly what they want to screen for. You MUST follow their criteria with ZERO exceptions — if they say "up today" only list stocks that are up today, if they say "strong volume" only list stocks with volume 2x+ average. Do NOT suggest stocks that violate any criterion the user stated. Hard rules that always apply regardless: stocks must have average daily volume above 2M shares, no penny stocks under $2. For each setup provide: ticker, today's % change, volume vs average, pattern, entry/stop/target, and win probability %. If the user asks for stocks UP today, every single stock you list MUST be up on the day — a stock down today is never acceptable even if the setup looks good.`;
 
   try {
-    const result = await callClaude(CUSTOM_SYSTEM, query, 2000);
+    const result = await callClaude(CUSTOM_SYSTEM,
+      `User filter request: "${query}"\n\nIMPORTANT: Apply the user's filters STRICTLY. If they said "up today" — every stock must be up today. If they said "strong volume" — every stock must have 2x+ volume. Do not include ANY stock that violates their stated criteria. List 5-8 specific tickers that match right now.`,
+      2000);
     document.getElementById('customOutput').textContent = result;
     document.getElementById('customOutput').style.display = 'block';
   } catch(e) {
