@@ -3680,40 +3680,98 @@ async function pt2RenderPositions() {
     return;
   }
   el.innerHTML = open.map(t => {
-    const unrealPnl = t.unrealized_pnl || 0;
-    const unrealPct = t.fill_price > 0 ? ((t.current_price || t.fill_price) - t.fill_price) / t.fill_price * 100 : 0;
-    const pnlColor = unrealPnl >= 0 ? 'var(--teal)' : 'var(--red)';
-    const statusColors = { ON_TRACK: 'var(--teal)', WARNING: 'var(--yellow)', EXIT: 'var(--red)', TARGET_NEAR: 'var(--blue)' };
-    const latestCheckin = t.ai_checkins && t.ai_checkins.length > 0 ? t.ai_checkins[t.ai_checkins.length-1] : null;
-    const status = latestCheckin ? latestCheckin.status : 'ON_TRACK';
-    const daysHeld = Math.floor((Date.now() - new Date(t.buy_date).getTime()) / 86400000);
-    const range = t.take_profit - t.stop_loss;
-    const progress = range > 0 ? Math.max(0, Math.min(100, ((t.current_price||t.fill_price) - t.stop_loss) / range * 100)) : 50;
-    return `<div style="background:#0f1520;border:1px solid #1e304a;border-left:3px solid ${pnlColor};border-radius:8px;padding:14px">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-        <span style="font-size:17px;font-weight:800;color:var(--teal);font-family:Space Mono,monospace">${t.ticker}</span>
-        <span style="font-size:10px;padding:2px 8px;border-radius:3px;background:var(--teal)22;color:var(--teal);font-weight:700">${t.side || 'BUY'}</span>
+    const curPrice    = t.current_price || t.fill_price || 0;
+    const invested    = parseFloat((t.fill_price * t.shares).toFixed(2));
+    const curValue    = parseFloat((curPrice * t.shares).toFixed(2));
+    const unrealPnl   = parseFloat((curValue - invested).toFixed(2));
+    const unrealPct   = invested > 0 ? (unrealPnl / invested) * 100 : 0;
+    const pnlColor    = unrealPnl >= 0 ? 'var(--teal)' : 'var(--red)';
+    const pnlSign     = unrealPnl >= 0 ? '+' : '';
+    const statusColors = { ON_TRACK: 'var(--teal)', WARNING: 'var(--yellow)', EXIT: 'var(--red)', TARGET_NEAR: '#4fc3f7' };
+    const latestCheckin = t.ai_checkins?.length > 0 ? t.ai_checkins[t.ai_checkins.length-1] : null;
+    const status      = latestCheckin ? latestCheckin.status : 'ON_TRACK';
+    const statusColor = statusColors[status] || 'var(--teal)';
+    const daysHeld    = Math.floor((Date.now() - new Date(t.buy_date).getTime()) / 86400000);
+    const range       = t.take_profit - t.stop_loss;
+    const progress    = range > 0 ? Math.max(0, Math.min(100, (curPrice - t.stop_loss) / range * 100)) : 50;
+    const distToTarget = t.take_profit > 0 ? ((t.take_profit - curPrice) / curPrice * 100).toFixed(1) : '—';
+    const distToStop   = t.stop_loss > 0   ? ((curPrice - t.stop_loss) / curPrice * 100).toFixed(1) : '—';
+    const fmt$ = n => (n >= 0 ? '+$' : '-$') + Math.abs(n).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+
+    return `<div style="background:#0a1628;border:1px solid #1e304a;border-top:3px solid ${pnlColor};border-radius:10px;padding:16px;font-family:Space Mono,monospace">
+
+      <!-- HEADER: Ticker + side badge + days held -->
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:20px;font-weight:900;color:var(--teal)">${t.ticker}</span>
+          <span style="font-size:9px;padding:2px 7px;border-radius:3px;background:var(--teal)22;color:var(--teal);font-weight:700">${t.side||'BUY'}</span>
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:9px;color:var(--text3)">${daysHeld === 0 ? 'TODAY' : daysHeld + 'd held'}</div>
+          <div style="font-size:9px;padding:2px 7px;border-radius:3px;background:${statusColor}22;color:${statusColor};font-weight:700;margin-top:2px">${status.replace('_',' ')}</div>
+        </div>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:11px;margin-bottom:10px;font-family:Space Mono,monospace">
-        <div><span style="color:var(--text3)">Shares: </span><span>${t.shares}</span></div>
-        <div><span style="color:var(--text3)">Filled: </span><span>$${(t.fill_price||0).toFixed(2)}</span></div>
-        <div><span style="color:var(--text3)">Current: </span><span style="font-weight:700">$${(t.current_price||t.fill_price||0).toFixed(2)}</span></div>
-        <div><span style="color:var(--text3)">Days: </span><span>${daysHeld}</span></div>
-        <div><span style="color:var(--text3)">Stop: </span><span style="color:var(--red)">$${t.stop_loss}</span></div>
-        <div><span style="color:var(--text3)">Target: </span><span style="color:var(--teal)">$${t.take_profit}</span></div>
+
+      <!-- DOMINANT: % RETURN — biggest text on card -->
+      <div style="text-align:center;margin-bottom:4px">
+        <div style="font-size:52px;font-weight:900;color:${pnlColor};line-height:1;letter-spacing:-2px">${pnlSign}${unrealPct.toFixed(2)}%</div>
+        <div style="font-size:9px;color:var(--text3);font-weight:700;letter-spacing:1px;margin-top:2px">UNREALIZED RETURN</div>
       </div>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-        <span style="font-size:13px;font-weight:800;color:${pnlColor};font-family:Space Mono,monospace">${unrealPnl>=0?'+':''}$${unrealPnl.toFixed(2)} (${unrealPct>=0?'+':''}${unrealPct.toFixed(2)}%)</span>
+
+      <!-- P&L IN DOLLARS — large and bold -->
+      <div style="text-align:center;margin-bottom:14px">
+        <span style="font-size:24px;font-weight:800;color:${pnlColor}">${fmt$(unrealPnl)}</span>
       </div>
-      <div style="background:#1e304a33;border-radius:4px;height:6px;margin-bottom:10px;overflow:hidden"><div style="width:${progress}%;height:100%;background:linear-gradient(to right,var(--red),var(--yellow),var(--teal));border-radius:4px"></div></div>
-      <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px">
-        <span style="font-size:10px;padding:2px 7px;border-radius:3px;background:${(statusColors[status]||'var(--teal)')}22;color:${statusColors[status]||'var(--teal)'};font-weight:700">${status.replace('_',' ')}</span>
-        <span style="font-size:10px;color:var(--text3)">${t.pattern} · ${t.grade} · ${t.confidence}%</span>
+
+      <!-- INVESTED → CURRENT VALUE -->
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#0d1f35;border-radius:7px;margin-bottom:10px">
+        <div style="text-align:center">
+          <div style="font-size:9px;color:var(--text3);font-weight:700;margin-bottom:2px">INVESTED</div>
+          <div style="font-size:14px;font-weight:700;color:var(--text2)">$${invested.toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:0})}</div>
+        </div>
+        <div style="color:var(--text3);font-size:16px">→</div>
+        <div style="text-align:center">
+          <div style="font-size:9px;color:var(--text3);font-weight:700;margin-bottom:2px">VALUE NOW</div>
+          <div style="font-size:14px;font-weight:700;color:var(--text)">${curValue >= invested ? '<span style="color:var(--teal)">$' : '<span style="color:var(--red)">$'}${curValue.toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:0})}</span></div>
+        </div>
       </div>
-      ${latestCheckin ? `<div style="font-size:11px;color:var(--text2);margin-bottom:8px;font-style:italic">"${latestCheckin.assessment}"</div>` : ''}
+
+      <!-- SUMMARY LINE -->
+      <div style="font-size:10px;color:var(--text3);text-align:center;margin-bottom:10px">
+        Bought ${t.shares} shares @ $${(t.fill_price||0).toFixed(2)} → now <span style="color:${pnlColor};font-weight:700">$${curPrice.toFixed(2)}</span>
+      </div>
+
+      <!-- PRICE LEVELS -->
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;font-size:10px;margin-bottom:10px">
+        <div style="text-align:center;padding:5px;background:#0d1f35;border-radius:5px">
+          <div style="color:var(--red);font-weight:700;margin-bottom:2px">STOP</div>
+          <div style="font-weight:700">$${t.stop_loss}</div>
+          <div style="color:var(--text3);font-size:9px">${distToStop}% away</div>
+        </div>
+        <div style="text-align:center;padding:5px;background:#${unrealPnl>=0?'00e5b0':'ff3d5a'}11;border:1px solid ${pnlColor}44;border-radius:5px">
+          <div style="color:var(--text2);font-weight:700;margin-bottom:2px">CURRENT</div>
+          <div style="font-weight:800;color:${pnlColor}">$${curPrice.toFixed(2)}</div>
+          <div style="color:var(--text3);font-size:9px">${pnlSign}${unrealPct.toFixed(1)}%</div>
+        </div>
+        <div style="text-align:center;padding:5px;background:#0d1f35;border-radius:5px">
+          <div style="color:var(--teal);font-weight:700;margin-bottom:2px">TARGET</div>
+          <div style="font-weight:700">$${t.take_profit}</div>
+          <div style="color:var(--text3);font-size:9px">${distToTarget}% away</div>
+        </div>
+      </div>
+
+      <!-- PROGRESS BAR: stop → target -->
+      <div style="position:relative;background:#1e304a33;border-radius:4px;height:5px;margin-bottom:10px;overflow:hidden">
+        <div style="width:${progress}%;height:100%;background:linear-gradient(to right,var(--red),var(--yellow),var(--teal));border-radius:4px;transition:width 0.5s"></div>
+      </div>
+
+      <!-- AI COMMENT -->
+      ${latestCheckin ? `<div style="font-size:10px;color:var(--text2);margin-bottom:10px;padding:7px;background:#0d1f35;border-radius:5px;font-style:italic;line-height:1.5">"${latestCheckin.assessment}"</div>` : ''}
+
+      <!-- ACTIONS -->
       <div style="display:flex;gap:6px">
-        <button class="btn btn-ghost" style="flex:1;font-size:10px;padding:5px;color:var(--red);border-color:var(--red)" onclick="pt2ManualSell('${t.id}')">SELL NOW</button>
-        <button class="btn btn-ghost" style="flex:1;font-size:10px;padding:5px" onclick="document.getElementById('projTicker').value='${t.ticker}';switchTab('projection',document.querySelector('.tab-btn'))">VIEW CHART</button>
+        <button class="btn btn-ghost" style="flex:1;font-size:10px;padding:6px;color:var(--red);border-color:var(--red)" onclick="pt2ManualSell('${t.id}')">💸 SELL NOW</button>
+        <button class="btn btn-ghost" style="flex:1;font-size:10px;padding:6px" onclick="document.getElementById('projTicker').value='${t.ticker}';switchTab('projection',document.querySelector('.tab-btn'))">📈 VIEW CHART</button>
       </div>
     </div>`;
   }).join('');
