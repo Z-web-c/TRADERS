@@ -2101,47 +2101,42 @@ const SCREENER_WATCHLIST = [
   { ticker:'AMD',   name:'Advanced Micro Devices', category:'MEGA_TECH' },
   { ticker:'AAPL',  name:'Apple Inc',              category:'MEGA_TECH' },
   { ticker:'MSFT',  name:'Microsoft Corp',         category:'MEGA_TECH' },
-  { ticker:'GOOGL', name:'Alphabet Inc',           category:'MEGA_TECH' },
   { ticker:'META',  name:'Meta Platforms',         category:'MEGA_TECH' },
-  { ticker:'AMZN',  name:'Amazon.com',             category:'MEGA_TECH' },
-  { ticker:'TSLA',  name:'Tesla Inc',              category:'MEGA_TECH' },
+  { ticker:'GOOGL', name:'Alphabet Inc',           category:'MEGA_TECH' },
   { ticker:'AVGO',  name:'Broadcom Inc',           category:'MEGA_TECH' },
   { ticker:'ARM',   name:'Arm Holdings',           category:'MEGA_TECH' },
+  { ticker:'QCOM',  name:'Qualcomm Inc',           category:'MEGA_TECH' },
+  { ticker:'MU',    name:'Micron Technology',      category:'MEGA_TECH' },
+  { ticker:'SMCI',  name:'Super Micro Computer',   category:'MEGA_TECH' },
   { ticker:'PLTR',  name:'Palantir Technologies',  category:'GROWTH' },
-  { ticker:'CRM',   name:'Salesforce Inc',         category:'GROWTH' },
-  { ticker:'NOW',   name:'ServiceNow Inc',         category:'GROWTH' },
-  { ticker:'SHOP',  name:'Shopify Inc',            category:'GROWTH' },
-  { ticker:'UBER',  name:'Uber Technologies',      category:'GROWTH' },
+  { ticker:'IONQ',  name:'IonQ Inc',               category:'GROWTH' },
+  { ticker:'TSLA',  name:'Tesla Inc',              category:'GROWTH' },
+  { ticker:'AMZN',  name:'Amazon.com',             category:'GROWTH' },
   { ticker:'NFLX',  name:'Netflix Inc',            category:'GROWTH' },
-  { ticker:'SMCI',  name:'Super Micro Computer',   category:'GROWTH' },
-  { ticker:'TSM',   name:'Taiwan Semiconductor',   category:'GROWTH' },
-  { ticker:'ORCL',  name:'Oracle Corp',            category:'GROWTH' },
-  { ticker:'ADBE',  name:'Adobe Inc',              category:'GROWTH' },
-  { ticker:'SNOW',  name:'Snowflake Inc',          category:'GROWTH' },
+  { ticker:'COIN',  name:'Coinbase Global',        category:'GROWTH' },
+  { ticker:'HOOD',  name:'Robinhood Markets',      category:'GROWTH' },
+  { ticker:'MSTR',  name:'MicroStrategy Inc',      category:'GROWTH' },
   { ticker:'CRWD',  name:'CrowdStrike Holdings',   category:'GROWTH' },
   { ticker:'NET',   name:'Cloudflare Inc',         category:'GROWTH' },
+  { ticker:'SNOW',  name:'Snowflake Inc',          category:'GROWTH' },
+  { ticker:'SHOP',  name:'Shopify Inc',            category:'GROWTH' },
   { ticker:'DDOG',  name:'Datadog Inc',            category:'GROWTH' },
-  { ticker:'MDB',   name:'MongoDB Inc',            category:'GROWTH' },
-  { ticker:'PANW',  name:'Palo Alto Networks',     category:'GROWTH' },
-  { ticker:'ZS',    name:'Zscaler Inc',            category:'GROWTH' },
-  { ticker:'COIN',  name:'Coinbase Global',        category:'GROWTH' },
-  { ticker:'MSTR',  name:'MicroStrategy Inc',      category:'GROWTH' },
-  { ticker:'HOOD',  name:'Robinhood Markets',      category:'GROWTH' },
+  { ticker:'UBER',  name:'Uber Technologies',      category:'GROWTH' },
+  { ticker:'ABNB',  name:'Airbnb Inc',             category:'GROWTH' },
   { ticker:'RBLX',  name:'Roblox Corp',            category:'GROWTH' },
-  { ticker:'U',     name:'Unity Software',         category:'GROWTH' },
-  { ticker:'CELH',  name:'Celsius Holdings',       category:'GROWTH' },
-  { ticker:'IONQ',  name:'IonQ Inc',               category:'GROWTH' },
-  { ticker:'SPY',   name:'S&P 500 ETF',            category:'ETF' },
-  { ticker:'QQQ',   name:'Nasdaq 100 ETF',         category:'ETF' },
-  { ticker:'IWM',   name:'Russell 2000 ETF',       category:'ETF' },
-  { ticker:'SOXL',  name:'Semis 3x Bull ETF',      category:'ETF' },
-  { ticker:'TQQQ',  name:'QQQ 3x Bull ETF',        category:'ETF' },
-  { ticker:'XLK',   name:'Tech Sector ETF',        category:'SECTOR_ETF' },
-  { ticker:'XLF',   name:'Financial Sector ETF',   category:'SECTOR_ETF' },
+  { ticker:'SOFI',  name:'SoFi Technologies',      category:'GROWTH' },
+  { ticker:'RIVN',  name:'Rivian Automotive',      category:'GROWTH' },
+  { ticker:'JPM',   name:'JPMorgan Chase',         category:'FINANCE' },
+  { ticker:'GS',    name:'Goldman Sachs',          category:'FINANCE' },
+  { ticker:'V',     name:'Visa Inc',               category:'FINANCE' },
+  { ticker:'XOM',   name:'ExxonMobil Corp',        category:'ENERGY' },
+  { ticker:'CVX',   name:'Chevron Corp',           category:'ENERGY' },
   { ticker:'XLE',   name:'Energy Sector ETF',      category:'SECTOR_ETF' },
-  { ticker:'XLV',   name:'Health Care ETF',        category:'SECTOR_ETF' },
-  { ticker:'XLI',   name:'Industrial ETF',         category:'SECTOR_ETF' },
-  { ticker:'XLC',   name:'Comm Services ETF',      category:'SECTOR_ETF' }
+  { ticker:'QQQ',   name:'Nasdaq 100 ETF',         category:'ETF' },
+  { ticker:'SPY',   name:'S&P 500 ETF',            category:'ETF' },
+  { ticker:'TQQQ',  name:'QQQ 3x Bull ETF',        category:'ETF' },
+  { ticker:'SOXL',  name:'Semis 3x Bull ETF',      category:'ETF' },
+  { ticker:'IWM',   name:'Russell 2000 ETF',       category:'ETF' }
 ];
 
 // 5-minute result cache
@@ -2263,96 +2258,117 @@ function renderScreenerGrid(data) {
   const grid = document.getElementById('screenerGrid');
   grid.innerHTML = '';
   if (!data.length) {
-    grid.innerHTML = '<div style="color:var(--text2);padding:40px;text-align:center">No setups score 55+ right now. Run SCREEN NOW to refresh.</div>';
+    grid.innerHTML = '<div style="color:var(--text2);padding:40px;text-align:center">No qualifying setups found. Run SCREEN NOW to refresh.</div>';
     return;
   }
   data.forEach(stock => {
-    const s = stock._metrics;
+    const s  = stock._metrics;
+    const yq = stock._yahoo; // Yahoo Finance quote data
     if (!s) return;
-    const sl = scoreLabel(s.score);
+
     // Hard rejection rules — any failure = SKIP, never BUY
     const spyOk    = (_marketState.spyChg === null || _marketState.spyChg >= -0.1);
-    const hardSkip = s.todayChg < -2          // down more than 2% = auto skip
-                  || s.todayChg <= 0          // must be up on the day
-                  || (s.volRatio || 0) < 1.5  // volume surge minimum 1.5x
-                  || !spyOk                   // SPY must be green or flat
-                  || (s.movePotentialPct || 0) < 2  // move potential 2%+ required
-                  || s.score < 75             // win score 75+ required
-                  || s.rsi > 80;              // overbought
+    const todayChg = yq?.changePercent ?? s.todayChg ?? 0;
+    const volRatio = yq?.volRatio ?? s.volRatio ?? 0;
+    const hardSkip = todayChg < -2
+                  || todayChg <= 0
+                  || volRatio < 1.5
+                  || !spyOk
+                  || (s.movePotentialPct || 0) < 2
+                  || s.score < 75
+                  || s.rsi > 80;
 
     const badgeText = hardSkip ? 'SKIP' : 'BUY';
     const badgeCls  = hardSkip ? 'hold' : 'buy';
-    const chgColor  = s.todayChg >= 0 ? 'var(--teal)' : 'var(--red)';
-    const chgSign   = s.todayChg >= 0 ? '+' : '';
-    const entry     = parseFloat((s.cur * 1.001).toFixed(2));
+    const chgColor  = todayChg >= 0 ? 'var(--teal)' : 'var(--red)';
+    const chgSign   = todayChg >= 0 ? '+' : '';
+    const curPrice  = yq?.price ?? s.cur ?? 0;
+    const entry     = parseFloat((curPrice * 1.001).toFixed(2));
     const stop      = parseFloat((s.ema21 * 0.985).toFixed(2));
-    const target    = parseFloat((s.cur + (s.cur - stop) * 2.5).toFixed(2));
+    const target    = parseFloat((curPrice + (curPrice - stop) * 2.5).toFixed(2));
     const rr        = ((target - entry) / Math.max(entry - stop, 0.01)).toFixed(1);
-    // Smart position sizing: 5% default, 8% high conviction, 10% elite
     const acctVal   = (() => { try { const a = pt2GetAccount(); const t = pt2GetTrades().filter(x=>x.status==='OPEN'); return a ? a.cash + t.reduce((s,x)=>s+(x.current_price||x.fill_price)*x.shares,0) : 100000; } catch(e) { return 100000; } })();
     const posPct    = s.score >= 95 ? 0.10 : s.score >= 85 ? 0.08 : 0.05;
     const posLabel  = s.score >= 95 ? '10% ELITE' : s.score >= 85 ? '8% HIGH CONV' : '5% DEFAULT';
     const posColor  = s.score >= 95 ? '#00e5b0' : s.score >= 85 ? '#f5a623' : 'var(--text3)';
-    const posDollars = Math.min(acctVal * posPct, acctVal * 0.15); // cap at 15%
+    const posDollars = Math.min(acctVal * posPct, acctVal * 0.15);
     const posShares  = Math.max(1, Math.floor(posDollars / entry));
     const projProfit = parseFloat(((target - entry) * posShares).toFixed(0));
     const projLoss   = parseFloat(((entry - stop) * posShares).toFixed(0));
+
+    // Upside to 52-week high
+    const wk52high   = yq?.fiftyTwoWeekHigh ?? s.high52 ?? 0;
+    const upsidePct  = wk52high > 0 && curPrice > 0 ? (((wk52high - curPrice) / curPrice) * 100).toFixed(1) : null;
+
+    // Market cap display
+    const mcap = yq?.marketCap ?? 0;
+    const mcapStr = mcap >= 1e12 ? (mcap/1e12).toFixed(1)+'T' : mcap >= 1e9 ? (mcap/1e9).toFixed(1)+'B' : mcap >= 1e6 ? (mcap/1e6).toFixed(0)+'M' : '';
+
+    // News headline
+    const news = stock._news;
+    const newsHtml = news ? `
+      <div style="margin:8px 0;padding:7px;background:#0f1e38;border-left:2px solid #7c3aed;border-radius:0 4px 4px 0">
+        <div style="font-size:8px;color:#7c3aed;font-weight:700;letter-spacing:1px;margin-bottom:3px">📰 LATEST NEWS</div>
+        <div style="font-size:10px;color:var(--text2);line-height:1.4">${news.headline}</div>
+        <div style="font-size:9px;color:var(--text3);margin-top:3px">${news.timeAgo}</div>
+      </div>` : '';
+
+    const proxColor = (s.breakoutProximityPct||999) <= 2 ? '#00e5b0' : (s.breakoutProximityPct||999) <= 5 ? '#f5a623' : 'var(--text3)';
+    const msColor   = s.momentumScore >= 75 ? '#00e5b0' : s.momentumScore >= 50 ? '#f5a623' : '#888';
+    const sl = scoreLabel(s.score);
 
     const card = document.createElement('div');
     card.className = `screener-card ${badgeCls}`;
     card.setAttribute('data-ticker', stock.ticker);
     card.setAttribute('data-score', s.score);
     card.setAttribute('data-pattern', s.patternCat);
-    card.setAttribute('data-volratio', s.volRatio.toFixed(2));
-    const extremeBadge = s.extremeMover ? `<div style="font-size:9px;color:var(--red);font-weight:700;margin-bottom:4px">⚠ EXTREME MOVER</div>` : '';
-    const preBreakoutBadge = s.isPreBreakout ? `<div style="font-size:9px;color:#ff9900;font-weight:700;margin-bottom:4px;letter-spacing:1px">🔥 PRE-BREAKOUT SETUP</div>` : '';
-    const msColor = s.momentumScore >= 75 ? '#00e5b0' : s.momentumScore >= 50 ? '#f5a623' : '#888';
-    const proxColor = (s.breakoutProximityPct||999) <= 2 ? '#00e5b0' : (s.breakoutProximityPct||999) <= 5 ? '#f5a623' : 'var(--text3)';
+    card.setAttribute('data-volratio', volRatio.toFixed(2));
     card.innerHTML = `
-      ${extremeBadge}${preBreakoutBadge}
+      ${s.isPreBreakout ? '<div style="font-size:9px;color:#ff9900;font-weight:700;margin-bottom:4px;letter-spacing:1px">🔥 PRE-BREAKOUT SETUP</div>' : ''}
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:2px">
         <div class="sc-ticker">${stock.ticker}</div>
         <span class="signal signal-${badgeCls}">${badgeText}</span>
       </div>
-      <div class="sc-name">${stock.name}</div>
-      <div style="display:flex;gap:6px;margin:8px 0 6px;align-items:stretch">
-        <div style="flex:1;text-align:center;background:var(--bg3);border-radius:6px;padding:6px 4px">
-          <div style="font-size:28px;font-weight:900;color:${sl.color};line-height:1">${s.score}</div>
-          <div style="font-size:8px;color:${sl.color};font-weight:800;letter-spacing:1px">WIN SCORE</div>
+      <div class="sc-name">${yq?.shortName || stock.name}${mcapStr ? ' <span style="color:var(--text3);font-size:9px">'+mcapStr+'</span>' : ''}</div>
+      <div style="margin:8px 0 6px;background:var(--bg3);border-radius:6px;padding:10px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div style="font-size:22px;font-weight:900;line-height:1">$${curPrice.toFixed(2)}</div>
+            <div style="font-size:11px;font-weight:800;color:${chgColor};margin-top:2px">${chgSign}${todayChg.toFixed(2)}% today</div>
+          </div>
+          <div style="text-align:right">
+            <div style="font-size:22px;font-weight:900;color:${msColor};line-height:1">${s.momentumScore??'—'}</div>
+            <div style="font-size:8px;color:${msColor};font-weight:800;letter-spacing:1px">MOMENTUM</div>
+          </div>
         </div>
-        <div style="flex:1;text-align:center;background:var(--bg3);border-radius:6px;padding:6px 4px">
-          <div style="font-size:28px;font-weight:900;color:${msColor};line-height:1">${s.momentumScore??'—'}</div>
-          <div style="font-size:8px;color:${msColor};font-weight:800;letter-spacing:1px">MOMENTUM</div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <div style="flex:1;font-size:9px;color:var(--text3)">Vol surge: <span style="color:${volRatio>=2?'var(--teal)':volRatio>=1.5?'#f5a623':'inherit'};font-weight:700">${volRatio.toFixed(1)}x${volRatio>=3?' 🔥':''}</span></div>
+          <div style="flex:1;font-size:9px;color:var(--text3)">RSI: <span style="color:${s.rsi>80?'var(--red)':s.rsi>=55&&s.rsi<=75?'var(--teal)':'inherit'};font-weight:700">${s.rsi.toFixed(0)}</span></div>
+          <div style="flex:1;font-size:9px;color:var(--text3)">52wk high: <span style="color:${proxColor};font-weight:700">${upsidePct ? upsidePct+'% away' : '—'}</span></div>
         </div>
       </div>
-      <div class="sc-row"><span class="sc-meta">Price</span><span class="sc-val">$${s.cur.toFixed(2)} <span style="font-size:8px;color:${s.priceSource==='Live'||s.priceSource==='Snapshot'?'var(--teal)':'var(--yellow)'}">${s.priceSource||'OHLC'}</span></span></div>
-      <div class="sc-row"><span class="sc-meta">Today</span><span class="sc-val" style="color:${chgColor}">${chgSign}${s.todayChg.toFixed(2)}%</span></div>
-      <div class="sc-row"><span class="sc-meta">Pre-Mkt</span><span class="sc-val" style="color:${s.preMarketChg>=2?'var(--teal)':s.preMarketChg<0?'var(--red)':'inherit'}">${s.preMarketChg!=null?(s.preMarketChg>=0?'+':'')+s.preMarketChg.toFixed(2)+'%':'—'}</span></div>
-      <div class="sc-row"><span class="sc-meta">Vol Surge</span><span class="sc-val" style="color:${s.volRatio>=3?'#ff9900':s.volRatio>1.5?'var(--teal)':'inherit'}">${s.volRatio.toFixed(2)}x avg${s.volRatio>=3?' 🔥':''}</span></div>
-      <div class="sc-row"><span class="sc-meta">RSI(14)</span><span class="sc-val" style="color:${s.rsi>80?'var(--red)':s.rsi>=55&&s.rsi<=75?'var(--teal)':'inherit'}">${s.rsi.toFixed(0)}${s.rsi>=55&&s.rsi<=75?' ✓':''}</span></div>
-      <div class="sc-row"><span class="sc-meta">52wk High</span><span class="sc-val" style="color:${proxColor}">${s.breakoutProximityPct!=null?s.breakoutProximityPct.toFixed(1)+'% away':'—'}</span></div>
-      <div class="sc-row"><span class="sc-meta">Consolidation</span><span class="sc-val" style="color:${(s.consolidationRangePct||999)<=3?'var(--teal)':'var(--text3)'}">${s.consolidationRangePct!=null?s.consolidationRangePct.toFixed(1)+'% range':'—'}</span></div>
-      <div class="sc-row"><span class="sc-meta">Move Potential</span><span class="sc-val" style="color:var(--teal)">~${s.movePotentialPct??'?'}%</span></div>
-      <div style="margin-top:8px;padding:8px;background:var(--bg3);border-radius:6px;font-size:10px">
+      ${newsHtml}
+      <div id="sc-ai-${stock.ticker}" style="margin:8px 0;padding:8px;background:#0a1628;border:1px solid #1e3a5f;border-radius:6px;font-size:10px;color:var(--text3);min-height:44px;line-height:1.5">
+        <span style="color:#7c3aed;font-weight:700;font-size:9px">🤖 CLAUDE AI</span><br>Analyzing momentum data...
+      </div>
+      <div style="margin-top:6px;padding:8px;background:var(--bg3);border-radius:6px;font-size:10px">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-          <span style="color:var(--text2);font-weight:700">SUGGESTED TRADE</span>
+          <span style="color:var(--text2);font-weight:700">TRADE SETUP</span>
           <span style="color:${posColor};font-weight:800;font-size:9px">${posLabel}</span>
         </div>
         <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">Entry</span><span style="color:var(--teal)">$${entry}</span></div>
         <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">Stop</span><span style="color:var(--red)">$${stop}</span></div>
-        <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">Target</span><span style="color:var(--teal)">$${target}</span></div>
-        <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">R/R</span><span>${rr}R</span></div>
+        <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">Target</span><span style="color:var(--teal)">$${target} (${rr}R)</span></div>
         <div style="display:flex;justify-content:space-between"><span style="color:var(--text3)">Size</span><span style="color:${posColor}">${posShares} shares ($${Math.round(posDollars).toLocaleString()})</span></div>
-        <div style="margin-top:6px;padding:6px;background:#00e5b011;border-radius:4px;display:flex;justify-content:space-between;align-items:center">
+        <div style="margin-top:6px;padding:6px;background:#00e5b011;border-radius:4px;display:flex;justify-content:space-between">
           <span style="color:var(--text3)">If target hit</span>
           <span style="color:var(--teal);font-weight:800">+$${projProfit.toLocaleString()} profit</span>
         </div>
-        <div style="padding:2px 6px 0;display:flex;justify-content:space-between">
+        <div style="padding:2px 0 0;display:flex;justify-content:space-between">
           <span style="color:var(--text3)">If stopped out</span>
           <span style="color:var(--red)">-$${projLoss.toLocaleString()}</span>
         </div>
       </div>
-      <div id="sc-pattern-${stock.ticker}" style="margin-top:8px;font-size:10px;color:var(--text3);min-height:36px">Loading pattern...</div>
       <button id="sc-buy-${stock.ticker}" onclick="screenerSendToPaperTrader('${stock.ticker}',${s.score},${entry},${stop},${target},this)" style="margin-top:10px;width:100%;padding:8px;background:var(--teal);color:#000;border:none;border-radius:6px;font-size:11px;font-weight:800;cursor:pointer">⚡ SEND TO PAPER TRADER</button>
     `;
     card.addEventListener('click', e => {
@@ -2361,26 +2377,31 @@ function renderScreenerGrid(data) {
       switchTab('projection', document.querySelector('.tab-btn'));
     });
     grid.appendChild(card);
-    // Async: load AI pattern description
-    loadScreenerPattern(stock.ticker, s);
+    // Async: load Claude AI reasoning
+    loadScreenerAI(stock.ticker, s, yq, stock._news);
   });
 }
 
-async function loadScreenerPattern(ticker, metrics) {
-  const el = document.getElementById(`sc-pattern-${ticker}`);
-  if (!el || !window.ANTHROPIC_API_KEY) {
-    if (el) el.textContent = '📊 ' + metrics.patternCat.replace('EMABOUNCE','EMA BOUNCE');
+async function loadScreenerAI(ticker, metrics, yahooData, news) {
+  const el = document.getElementById(`sc-ai-${ticker}`);
+  if (!el) return;
+  if (!window.ANTHROPIC_API_KEY) {
+    el.innerHTML = `<span style="color:#7c3aed;font-weight:700;font-size:9px">🤖 CLAUDE AI</span><br><span style="color:var(--text3)">Add Anthropic key for AI analysis</span>`;
     return;
   }
   try {
+    const newsCtx = news ? `Latest news: "${news.headline}"` : '';
+    const yahooCtx = yahooData ? `Price $${yahooData.price?.toFixed(2)}, Change ${yahooData.changePercent?.toFixed(2)}%, Volume ${yahooData.volRatio?.toFixed(1)}x avg, 52wk high $${yahooData.fiftyTwoWeekHigh?.toFixed(2)}, PE ${yahooData.trailingPE?.toFixed(1)||'N/A'}, MarketCap ${yahooData.marketCap ? (yahooData.marketCap/1e9).toFixed(1)+'B' : 'N/A'}` : `Price $${metrics.cur?.toFixed(2)}, Change ${metrics.todayChg?.toFixed(2)}%`;
     const raw = await callClaude(
-      'You are a concise technical analyst. Identify the pattern and explain why to buy NOW in 2 sentences max. No fluff.',
-      `${ticker}: Price $${metrics.cur.toFixed(2)}, RSI ${metrics.rsi.toFixed(0)}, EMA9 $${metrics.ema9.toFixed(2)}, EMA21 $${metrics.ema21.toFixed(2)}, Today ${metrics.todayChg.toFixed(2)}%, Volume ${metrics.volRatio.toFixed(2)}x avg. Pattern category: ${metrics.patternCat}. Reply with: "📈 [PATTERN NAME] — [why buy now in 1 sentence]. Target: $[number]."`,
-      120
+      'You are an expert momentum trader. Given this real Yahoo Finance market data and any news catalyst, give your verdict in 2 sentences: (1) WHY this stock is moving today. (2) BUY, WATCH, or SKIP — and the single most important reason. Be direct and specific. Start with the action word.',
+      `${ticker}: ${yahooCtx}. RSI ${metrics.rsi?.toFixed(0)}, EMA9 $${metrics.ema9?.toFixed(2)}, EMA21 $${metrics.ema21?.toFixed(2)}, Momentum score ${metrics.momentumScore}. ${newsCtx}`,
+      150
     );
-    el.innerHTML = `<span style="color:var(--teal)">${raw.slice(0, 200)}</span>`;
+    const verdict = raw.trim();
+    const color = verdict.startsWith('BUY') ? 'var(--teal)' : verdict.startsWith('SKIP') ? 'var(--red)' : '#f5a623';
+    el.innerHTML = `<span style="color:#7c3aed;font-weight:700;font-size:9px">🤖 CLAUDE AI</span><br><span style="color:${color}">${verdict.slice(0,220)}</span>`;
   } catch(e) {
-    el.textContent = '📊 ' + metrics.patternCat.replace('EMABOUNCE','EMA BOUNCE');
+    el.innerHTML = `<span style="color:#7c3aed;font-weight:700;font-size:9px">🤖 CLAUDE AI</span><br><span style="color:var(--text3)">RSI ${metrics.rsi?.toFixed(0)} · ${metrics.patternCat}</span>`;
   }
 }
 
@@ -2689,15 +2710,95 @@ function filterScreener(filter, el) {
   renderScreenerGrid(filtered);
 }
 
-async function runScreener() {
-  if (!getPolygonKey()) { showToast('Add Polygon API key first', 'error'); return; }
+// Fetch Yahoo Finance quote for a single ticker via RapidAPI
+async function fetchYahooQuote(ticker) {
+  try {
+    const key  = getYahooKey();
+    const host = YAHOO_HOST;
+    const resp = await fetch(`https://${host}/api/stock/get-quote?symbol=${encodeURIComponent(ticker)}&region=US`, {
+      headers: { 'x-rapidapi-host': host, 'x-rapidapi-key': key }
+    });
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    // Response: { quoteResponse: { result: [{ regularMarketPrice, ... }] } }
+    const r = json?.quoteResponse?.result?.[0] || json?.result?.[0] || json?.[0] || null;
+    if (!r) return null;
+    const price       = parseFloat(r.regularMarketPrice        || r.ask || 0);
+    const prevClose   = parseFloat(r.regularMarketPreviousClose || r.regularMarketOpen || price);
+    const changeAmt   = parseFloat(r.regularMarketChange       || 0);
+    const changePct   = parseFloat(r.regularMarketChangePercent || (prevClose > 0 ? ((price - prevClose)/prevClose)*100 : 0));
+    const volume      = parseInt(r.regularMarketVolume         || 0);
+    const avgVolume   = parseInt(r.averageDailyVolume3Month    || r.averageDailyVolume10Day || 1);
+    const volRatio    = avgVolume > 0 ? volume / avgVolume : 1;
+    return {
+      price, prevClose, changeAmt, changePct: parseFloat(changePct.toFixed(3)), changePercent: parseFloat(changePct.toFixed(3)),
+      volume, avgVolume, volRatio: parseFloat(volRatio.toFixed(2)),
+      fiftyTwoWeekHigh: parseFloat(r.fiftyTwoWeekHigh || 0),
+      fiftyTwoWeekLow:  parseFloat(r.fiftyTwoWeekLow  || 0),
+      dayHigh: parseFloat(r.regularMarketDayHigh || 0),
+      dayLow:  parseFloat(r.regularMarketDayLow  || 0),
+      marketCap: parseFloat(r.marketCap || 0),
+      trailingPE: parseFloat(r.trailingPE || 0),
+      shortName: r.shortName || r.longName || ticker
+    };
+  } catch(e) { return null; }
+}
 
+// Fetch latest news headline for a ticker via Yahoo Finance RapidAPI
+async function fetchYahooNews(ticker) {
+  try {
+    const key  = getYahooKey();
+    const host = YAHOO_HOST;
+    const resp = await fetch(`https://${host}/api/news/list-by-symbol?s=${encodeURIComponent(ticker)}&region=US&snippetCount=3`, {
+      headers: { 'x-rapidapi-host': host, 'x-rapidapi-key': key }
+    });
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    const items = json?.items?.result || json?.data?.main?.stream || [];
+    if (!items.length) return null;
+    const top = items[0];
+    const headline = top?.content?.title || top?.title || '';
+    const pubTs    = top?.content?.pubDate || top?.published_at || top?.publishedAt || null;
+    let timeAgo = '';
+    if (pubTs) {
+      const mins = Math.floor((Date.now() - new Date(pubTs).getTime()) / 60000);
+      timeAgo = mins < 60 ? `${mins}m ago` : `${Math.floor(mins/60)}h ago`;
+    }
+    return headline ? { headline: headline.slice(0, 120), timeAgo } : null;
+  } catch(e) { return null; }
+}
+
+// Fetch OHLC history from Yahoo Finance chart endpoint
+async function fetchYahooChart(ticker) {
+  try {
+    const key  = getYahooKey();
+    const host = YAHOO_HOST;
+    const resp = await fetch(`https://${host}/api/stock/get-chart?symbol=${encodeURIComponent(ticker)}&range=3mo&interval=1d&region=US`, {
+      headers: { 'x-rapidapi-host': host, 'x-rapidapi-key': key }
+    });
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    const result = json?.chart?.result?.[0];
+    if (!result) return null;
+    const ts     = result.timestamp || [];
+    const quotes = result.indicators?.quote?.[0] || {};
+    const closes = quotes.close  || [];
+    const highs  = quotes.high   || [];
+    const lows   = quotes.low    || [];
+    const vols   = quotes.volume || [];
+    const opens  = quotes.open   || [];
+    const bars = ts.map((t, i) => ({
+      t, o: opens[i]||0, h: highs[i]||0, l: lows[i]||0, c: closes[i]||0, v: vols[i]||0
+    })).filter(b => b.c > 0);
+    return bars.length >= 20 ? bars : null;
+  } catch(e) { return null; }
+}
+
+async function runScreener() {
   // 5-minute cache
   if (_screenerCache && Date.now() - _screenerCacheTime < 5 * 60 * 1000) {
     screenerData = _screenerCache;
-    let _cached = screenerData.filter(s => (s._metrics?.score||0) >= 55);
-    if (_cached.length < 8) { const _rest = screenerData.filter(s => !_cached.includes(s) && (s._metrics?.score||0) >= 40).sort((a,b)=>(b._metrics?.score||0)-(a._metrics?.score||0)); _cached = [..._cached, ..._rest].slice(0, Math.max(_cached.length, 8)); }
-    renderScreenerGrid(_cached);
+    renderScreenerGrid(screenerData);
     await updateMarketPulse();
     return;
   }
@@ -2707,90 +2808,96 @@ async function runScreener() {
   screenerData = [];
 
   try {
-    // Fetch market pulse (SPY/QQQ) first
+    // Step 1: Market pulse via Yahoo Finance
     await updateMarketPulse();
 
-    // Fetch each ticker sequentially with 500ms delay
+    // Step 2: Batch fetch Yahoo quotes for all tickers (5 at a time)
+    const loadingMsg = document.getElementById('screenerLoadingMsg');
+    const tickers = SCREENER_WATCHLIST.map(b => b.ticker);
+
+    // Fetch quotes in batches of 5 to avoid rate limits
+    const allQuotes = {};
+    for (let i = 0; i < tickers.length; i += 5) {
+      const batch = tickers.slice(i, i + 5);
+      if (loadingMsg) loadingMsg.textContent = `Fetching Yahoo data... ${i+1}/${tickers.length}`;
+      await Promise.allSettled(batch.map(async t => {
+        const q = await fetchYahooQuote(t);
+        if (q) allQuotes[t] = q;
+      }));
+      if (i + 5 < tickers.length) await new Promise(r => setTimeout(r, 400));
+    }
+
+    // Step 3: Fetch OHLC charts and calculate technicals
+    let processed = 0;
     for (const base of SCREENER_WATCHLIST) {
       try {
-        const endDate   = new Date().toISOString().split('T')[0];
-        const startDate = new Date(Date.now() - 90*24*60*60*1000).toISOString().split('T')[0];
-        const url = `https://api.polygon.io/v2/aggs/ticker/${base.ticker}/range/1/day/${startDate}/${endDate}?adjusted=true&sort=asc&limit=120&apiKey=${getPolygonKey()}`;
-        console.log(`Screener fetching ${base.ticker}:`, url.replace(getPolygonKey(),'KEY'));
-        const resp = await fetch(url);
-        console.log(`${base.ticker} status:`, resp.status);
-        if (!resp.ok) {
-          if (resp.status === 429) { await new Promise(r=>setTimeout(r,2000)); }
-          await new Promise(r=>setTimeout(r,1200)); continue;
-        }
-        const data = await resp.json();
-        console.log(`${base.ticker} bars:`, data.results?.length);
-        if (!data.results || data.results.length < 20) { await new Promise(r=>setTimeout(r,1200)); continue; }
+        const yq = allQuotes[base.ticker];
+        if (loadingMsg) loadingMsg.textContent = `Analyzing ${base.ticker}... (${++processed}/${SCREENER_WATCHLIST.length})`;
 
-        // Check earnings (skip if within 7 days)
-        let earningsOk = true;
+        // Try Yahoo chart first; fall back to Polygon if available
+        let bars = await fetchYahooChart(base.ticker);
+        if (!bars && getPolygonKey()) {
+          try {
+            const endDate   = new Date().toISOString().split('T')[0];
+            const startDate = new Date(Date.now() - 90*24*60*60*1000).toISOString().split('T')[0];
+            const pr = await fetch(`https://api.polygon.io/v2/aggs/ticker/${base.ticker}/range/1/day/${startDate}/${endDate}?adjusted=true&sort=asc&limit=120&apiKey=${getPolygonKey()}`);
+            if (pr.ok) { const pd = await pr.json(); if (pd.results?.length >= 20) bars = pd.results; }
+          } catch(e) {}
+        }
+
+        if (!bars) { await new Promise(r => setTimeout(r, 200)); continue; }
+
+        // Patch last bar's close with Yahoo live price
+        if (yq?.price > 0 && bars.length > 0) {
+          bars[bars.length - 1] = { ...bars[bars.length - 1], c: yq.price, v: yq.volume || bars[bars.length-1].v };
+        }
+
+        const metrics = calcWinScore(bars);
+        if (!metrics) continue;
+
+        // Use Yahoo change% if available (more accurate)
+        if (yq) metrics.todayChg = yq.changePercent;
+        if (yq) metrics.volRatio = yq.volRatio;
+        metrics.priceSource = yq ? 'Yahoo Live' : 'OHLC';
+
+        // Earnings check
         try {
           const ed = await getEarningsDate(base.ticker);
-          if (ed.daysUntil >= 0 && ed.daysUntil <= 7) earningsOk = false;
+          if (ed.daysUntil >= 0 && ed.daysUntil <= 7) metrics.score = Math.max(0, metrics.score - 50);
         } catch(e) {}
 
-        // Fetch live price via PriceEngine (Yahoo) to patch OHLC last bar before scoring
-        let liveBarPrice = null;
-        let liveBarSource = 'OHLC';
-        try {
-          const lpd = await PriceEngine.getPrice(base.ticker);
-          if (lpd && lpd.current > 0) { liveBarPrice = lpd.current; liveBarSource = lpd.source === 'yahoo_realtime' ? 'Live' : 'Snapshot'; }
-        } catch(e) {}
-        // Patch last bar's close with live price if we got one
-        if (liveBarPrice && data.results.length > 0) {
-          data.results[data.results.length - 1] = { ...data.results[data.results.length - 1], c: liveBarPrice };
-        }
-
-        const metrics = calcWinScore(data.results);
-        if (!metrics) { await new Promise(r=>setTimeout(r,1200)); continue; }
-        metrics.priceSource = liveBarSource;
-        if (!earningsOk) { metrics.score = Math.max(0, metrics.score - 50); metrics.earningsWarning = true; }
-
-        // FIX 4: Extreme mover check — flag or skip dangerous moves
+        // Extreme mover check
         const moveCheck = checkExtremeMove(base.ticker, metrics.todayChg);
-        if (!moveCheck.safe) {
-          metrics.score = 0; // force below threshold
-          metrics.extremeMover = moveCheck.message;
-        } else if (moveCheck.level === 'WARNING') {
-          metrics.score = Math.max(0, metrics.score - 15);
-          metrics.extremeMover = moveCheck.message;
+        if (!moveCheck.safe) metrics.score = 0;
+        else if (moveCheck.level === 'WARNING') metrics.score = Math.max(0, metrics.score - 15);
+
+        // Fetch news for top candidates only (Yahoo Finance news)
+        let news = null;
+        if (metrics.score >= 55) {
+          try { news = await fetchYahooNews(base.ticker); } catch(e) {}
         }
 
-        // Fetch news sentiment via Yahoo Finance
-        try {
-          const newsItems = await fetchFinnhubNews(base.ticker);
-          if (newsItems && newsItems.length > 0) metrics.score = Math.min(100, metrics.score + 10);
-        } catch(e) {}
-
-        // Pre-market % = today's change vs yesterday close (from live price vs OHLC prev bar)
-        if (liveBarPrice && data.results.length >= 2) {
-          const prevClose = data.results[data.results.length - 2].c;
-          metrics.preMarketChg = prevClose > 0 ? ((liveBarPrice - prevClose) / prevClose) * 100 : null;
-        } else {
-          metrics.preMarketChg = metrics.todayChg; // fallback to today's change
-        }
-
-        // Always collect all stocks; filter by 55+ at render time
-        screenerData.push({ ...base, _metrics: metrics });
+        screenerData.push({ ...base, _metrics: metrics, _yahoo: yq || null, _news: news });
       } catch(e) { /* skip silently */ }
-      await new Promise(r=>setTimeout(r,1200));
+      await new Promise(r => setTimeout(r, 200));
     }
 
-    // Sort by score
-    screenerData.sort((a,b) => (b._metrics?.score||0) - (a._metrics?.score||0));
+    // Sort by Yahoo change% (up stocks first) then by score
+    screenerData.sort((a, b) => {
+      const aUp = (a._yahoo?.changePercent ?? a._metrics?.todayChg ?? 0);
+      const bUp = (b._yahoo?.changePercent ?? b._metrics?.todayChg ?? 0);
+      if (bUp > 0 && aUp <= 0) return 1;
+      if (aUp > 0 && bUp <= 0) return -1;
+      return (b._metrics?.score||0) - (a._metrics?.score||0);
+    });
+
     _screenerCache = screenerData;
     _screenerCacheTime = Date.now();
+    if (loadingMsg) loadingMsg.textContent = 'SCANNING MARKET...';
 
-    let toShow = screenerData.filter(s => (s._metrics?.score||0) >= 55);
-    if (toShow.length < 8) {
-      const rest = screenerData.filter(s => !toShow.includes(s) && (s._metrics?.score||0) >= 40).sort((a,b)=>(b._metrics?.score||0)-(a._metrics?.score||0));
-      toShow = [...toShow, ...rest].slice(0, Math.max(toShow.length, 8));
-    }
+    // Show all stocks that pass basic threshold; hard rejection handled in renderScreenerGrid
+    let toShow = screenerData.filter(s => (s._metrics?.score||0) >= 45 || (s._yahoo?.changePercent||0) > 1);
+    if (toShow.length < 6) toShow = screenerData.slice(0, 10);
     renderScreenerGrid(toShow);
   } catch(e) {
     showToast('Screener error: ' + e.message, 'error');
@@ -2800,59 +2907,51 @@ async function runScreener() {
 }
 
 async function updateMarketPulse() {
-  if (!getPolygonKey()) return;
   try {
-    const endDate   = new Date().toISOString().split('T')[0];
-    const startDate = new Date(Date.now() - 5*86400000).toISOString().split('T')[0];
-
-    let spyChg = 0, qqqChg = 0, spyPrice = 0, qqqPrice = 0;
-
-    const fetchETF = async (ticker) => {
-      try {
-        const r = await fetch(`https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${startDate}/${endDate}?adjusted=true&sort=asc&limit=5&apiKey=${getPolygonKey()}`);
-        if (!r.ok) return null;
-        const d = await r.json();
-        if (!d.results || d.results.length < 2) return null;
-        const bars = d.results;
-        const cur  = bars[bars.length-1].c;
-        const prev = bars[bars.length-2].c;
-        return { price: cur, chg: ((cur - prev) / prev) * 100 };
-      } catch(e) { return null; }
-    };
-
-    const [spy, qqq] = await Promise.all([fetchETF('SPY'), fetchETF('QQQ')]);
-    if (spy) { spyChg = spy.chg; spyPrice = spy.price; }
-    if (qqq) { qqqChg = qqq.chg; qqqPrice = qqq.price; }
-
-    const fmtChg = c => (c >= 0 ? '+' : '') + c.toFixed(2) + '%';
+    const fmtChg   = c => (c >= 0 ? '+' : '') + c.toFixed(2) + '%';
     const chgColor = c => c >= 0 ? 'var(--teal)' : 'var(--red)';
 
+    // Fetch SPY and QQQ via Yahoo Finance RapidAPI
+    const [spyQ, qqqQ] = await Promise.all([fetchYahooQuote('SPY'), fetchYahooQuote('QQQ')]);
+    const spyChg   = spyQ?.changePercent ?? 0;
+    const qqqChg   = qqqQ?.changePercent ?? 0;
+    const spyPrice = spyQ?.price ?? 0;
+    const qqqPrice = qqqQ?.price ?? 0;
+
     const spyEl = document.getElementById('smSPY');
-    if (spyEl) spyEl.innerHTML = `<span style="font-size:14px;font-weight:800">$${spyPrice.toFixed(2)}</span> <span style="color:${chgColor(spyChg)}">${fmtChg(spyChg)}</span>`;
+    if (spyEl && spyPrice > 0) spyEl.innerHTML = `<span style="font-size:14px;font-weight:800">$${spyPrice.toFixed(2)}</span> <span style="color:${chgColor(spyChg)}">${fmtChg(spyChg)}</span>`;
 
     const qqqEl = document.getElementById('smQQQ');
-    if (qqqEl) qqqEl.innerHTML = `<span style="font-size:14px;font-weight:800">$${qqqPrice.toFixed(2)}</span> <span style="color:${chgColor(qqqChg)}">${fmtChg(qqqChg)}</span>`;
+    if (qqqEl && qqqPrice > 0) qqqEl.innerHTML = `<span style="font-size:14px;font-weight:800">$${qqqPrice.toFixed(2)}</span> <span style="color:${chgColor(qqqChg)}">${fmtChg(qqqChg)}</span>`;
 
+    // Market conditions banner
     const pulseEl = document.getElementById('smPulse');
     const banner  = document.getElementById('screenerMarketBanner');
     let pulseText, pulseColor, bannerMsg = '';
-    if (spyChg > 0.5)       { pulseText = '🟢 BULLISH'; pulseColor = 'var(--teal)'; }
-    else if (spyChg < -0.5) { pulseText = '🔴 BEARISH'; pulseColor = 'var(--red)'; bannerMsg = '⚠ MARKET IS DOWN TODAY — High risk for new buys. Paper trader will be extra selective.'; }
-    else                    { pulseText = '🟡 NEUTRAL'; pulseColor = 'var(--yellow)'; }
+    if (spyChg > 0.5 && qqqChg > 0) {
+      pulseText = '🟢 BULLISH — Good day to trade';  pulseColor = 'var(--teal)';
+    } else if (spyChg < -0.5 && qqqChg < 0) {
+      pulseText = '🔴 BEARISH — Wait for reversal';  pulseColor = 'var(--red)';
+      bannerMsg = '⚠ MARKET IS DOWN TODAY — SPY and QQQ both red. High risk for new buys. Screener will be extra selective.';
+    } else {
+      pulseText = '🟡 NEUTRAL — Be selective';  pulseColor = 'var(--yellow)';
+    }
     const _pulse = spyChg > 0.5 ? 'BULLISH' : spyChg < -0.5 ? 'BEARISH' : 'NEUTRAL';
     pt2UpdateMarketState(spyChg, qqqChg, _pulse);
     if (pulseEl) pulseEl.innerHTML = `<span style="color:${pulseColor};font-weight:800">${pulseText}</span>`;
     if (banner)  { banner.textContent = bannerMsg; banner.style.display = bannerMsg ? 'block' : 'none'; }
 
-    // Best sector
+    // Best sector via Yahoo quotes
     const sectorETFs = ['XLK','XLF','XLE','XLV','XLI','XLC'];
+    const sectorResults = await Promise.allSettled(sectorETFs.map(e => fetchYahooQuote(e)));
     let bestSector = null, bestChg = -Infinity;
-    await Promise.allSettled(sectorETFs.map(async etf => {
-      const r = await fetchETF(etf);
-      if (r && r.chg > bestChg) { bestChg = r.chg; bestSector = etf; }
-    }));
+    sectorResults.forEach((r, i) => {
+      if (r.status === 'fulfilled' && r.value?.changePercent > bestChg) {
+        bestChg = r.value.changePercent; bestSector = sectorETFs[i];
+      }
+    });
     const secEl = document.getElementById('smSector');
-    if (secEl && bestSector) secEl.innerHTML = `<span style="color:var(--teal);font-weight:800">${bestSector}</span> <span style="color:var(--teal)">${(bestChg>=0?'+':'')+bestChg.toFixed(2)}%</span>`;
+    if (secEl && bestSector) secEl.innerHTML = `<span style="color:var(--teal);font-weight:800">${bestSector}</span> <span style="color:${chgColor(bestChg)}">${fmtChg(bestChg)}</span>`;
   } catch(e) {}
 }
 
