@@ -523,6 +523,7 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
     <div class="chip" onclick="filterScreener('HIGHVOL',this)">🔥 HIGH VOLUME</div>
     <div class="chip" onclick="filterScreener('MOMENTUM',this)">🌅 MORNING MOMENTUM</div>
     <div class="chip" onclick="runRocketWatch(this)">🚀 ROCKET WATCH</div>
+    <div class="chip" onclick="filterScreener('SQUEEZE',this)">🔥 SQUEEZE WATCH</div>
   </div>
 
   <div id="screenerLoading" class="loading"><div class="spinner"></div>SCANNING UNIVERSE...</div>
@@ -3325,6 +3326,7 @@ function filterScreener(filter, el) {
   else if (filter === 'EMABOUNCE')     filtered = filtered.filter(s => s._metrics?.patternCat === 'EMABOUNCE');
   else if (filter === 'HIGHVOL')       filtered = filtered.filter(s => (s._metrics?.volRatio||0) > 2.0);
   else if (filter === 'MOMENTUM')      filtered = filtered.filter(s => (s._metrics?.preMarketChg||0) >= 2 && (s._metrics?.volRatio||0) >= 0.5);
+  else if (filter === 'SQUEEZE')     { filtered = screenerData.filter(s => (s._squeeze?.score ?? 0) >= 60).sort((a,b) => (b._squeeze?.score??0) - (a._squeeze?.score??0)); }
   else if (filter === 'SECTOR') {
     // top 3 by score from sector ETFs
     const sectorTickers = ['XLK','XLF','XLE','XLV','XLI','XLC'];
@@ -3690,33 +3692,300 @@ async function forceShowScreener() {
   }
 }
 
+async function fetchRealRSI(ticker) {
+  try {
+    const end = new Date().toISOString().split('T')[0];
+    const startD = new Date(Date.now() - 30*24*60*60*1000).toISOString().split('T')[0];
+    const url = `https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${startD}/${end}?adjusted=true&sort=asc&limit=30&apiKey=${getPolygonKey()}`;
+    const resp = await fetch(url);
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    const bars = json.results;
+    if (!bars || bars.length < 15) return null;
+    const closes = bars.map(b => b.c);
+    // Wilder's RSI(14)
+    const period = 14;
+    let gains = 0, losses = 0;
+    for (let i = 1; i <= period; i++) {
+      const diff = closes[i] - closes[i-1];
+      if (diff >= 0) gains += diff; else losses -= diff;
+    }
+    let avgGain = gains / period;
+    let avgLoss = losses / period;
+    for (let i = period + 1; i < closes.length; i++) {
+      const diff = closes[i] - closes[i-1];
+      avgGain = (avgGain * (period-1) + Math.max(diff, 0)) / period;
+      avgLoss = (avgLoss * (period-1) + Math.max(-diff, 0)) / period;
+    }
+    if (avgLoss === 0) return 100;
+    const rs = avgGain / avgLoss;
+    return parseFloat((100 - (100 / (1 + rs))).toFixed(1));
+  } catch(e) { return null; }
+}
+
+function calcSqueezeScore(yq, rsi) {
+  let score = 0;
+  const chg = yq?.changePercent ?? 0;
+  const volRatio = yq?.volRatio ?? 1;
+  // Short interest proxies — use momentum + volume as indicators when SI data unavailable
+  // Price up strongly = shorts covering = squeeze in progress
+  if (chg >= 5) score += 30;
+  else if (chg >= 3) score += 20;
+  else if (chg >= 1) score += 10;
+  // Volume surge = shorts covering
+  if (volRatio >= 4) score += 25;
+  else if (volRatio >= 2.5) score += 18;
+  else if (volRatio >= 1.5) score += 10;
+  // RSI momentum (but not overbought exhaustion)
+  if (rsi >= 55 && rsi <= 75) score += 20;
+  else if (rsi > 75) score += 10;
+  // Additional: price acceleration (strong % move today)
+  if (chg >= 8) score += 25;
+  else if (chg >= 5) score += 15;
+  score = Math.min(100, Math.max(0, score));
+  const label = score >= 80 ? '🔥 EXTREME' : score >= 60 ? '⚡ HIGH' : score >= 40 ? '📈 MODERATE' : 'LOW';
+  const color = score >= 80 ? '#ff4500' : score >= 60 ? '#ff9900' : score >= 40 ? '#f5a623' : '#555';
+  const glow  = score >= 80 ? '0 0 12px #ff4500aa, 0 0 24px #ff450055' : score >= 60 ? '0 0 8px #ff990066' : 'none';
+  return { score, label, color, glow };
+}
+
+// ══════════════════════════════════════════════════════════════
+// WIN RATE TRACKER
+// ══════════════════════════════════════════════════════════════
+const WIN_TRACKER_KEY = 'edgeos_wintracker';
+
+function logScreenerSignals(stocks) {
+  const today = new Date().toISOString().split('T')[0];
+  const existing = getWinTrackerData();
+  // Don't double-log same day
+  const todayLogged = existing.some(e => e.date === today);
+  if (todayLogged) return;
+  const signals = stocks
+    .filter(s => (s._yahoo?.changePercent ?? 0) > 0)
+    .slice(0, 5)
+    .map(s => ({
+      date: today,
+      ticker: s.ticker,
+      signalPrice: s._yahoo?.price ?? 0,
+      verdict: 'BUY',
+      nextDayPrice: null,
+      result: null
+    }));
+  if (!signals.length) return;
+  const updated = [...existing, ...signals].slice(-200);
+  try { localStorage.setItem(WIN_TRACKER_KEY, JSON.stringify(updated)); } catch(e) {}
+}
+
+function getWinTrackerData() {
+  try { return JSON.parse(localStorage.getItem(WIN_TRACKER_KEY) || '[]'); } catch(e) { return []; }
+}
+
+async function checkPreviousSignals() {
+  const data = getWinTrackerData();
+  const today = new Date().toISOString().split('T')[0];
+  let updated = false;
+  for (const entry of data) {
+    if (entry.result !== null) continue;
+    if (entry.date === today) continue;
+    // Check next-day price
+    try {
+      const pd = await PriceEngine.getPrice(entry.ticker).catch(() => null);
+      if (pd && pd.current > 0 && entry.signalPrice > 0) {
+        entry.nextDayPrice = pd.current;
+        entry.result = pd.current >= entry.signalPrice ? 'WIN' : 'LOSS';
+        updated = true;
+      }
+    } catch(e) {}
+  }
+  if (updated) {
+    try { localStorage.setItem(WIN_TRACKER_KEY, JSON.stringify(data)); } catch(e) {}
+  }
+  renderWinRateBadge();
+}
+
+function renderWinRateBadge() {
+  const data = getWinTrackerData();
+  const resolved = data.filter(d => d.result !== null);
+  const wins = resolved.filter(d => d.result === 'WIN').length;
+  const rate = resolved.length > 0 ? Math.round((wins / resolved.length) * 100) : null;
+  const el = document.getElementById('winRateBadge');
+  if (!el) return;
+  if (rate === null) { el.textContent = '📊 WIN RATE: TRACKING...'; el.style.color = 'var(--text3)'; return; }
+  const color = rate >= 60 ? 'var(--teal)' : rate >= 50 ? '#f5a623' : 'var(--red)';
+  el.innerHTML = `📊 BUY SIGNALS CORRECT: <span style="color:${color};font-weight:900">${rate}%</span> <span style="color:var(--text3);font-size:9px">(${wins}/${resolved.length})</span>`;
+}
+
+function showWinHistory() {
+  const data = getWinTrackerData().reverse().slice(0, 30);
+  const panel = document.getElementById('winHistoryPanel');
+  if (!panel) return;
+  if (panel.style.display !== 'none') { panel.style.display = 'none'; return; }
+  const rows = data.map(d => {
+    const pct = d.nextDayPrice && d.signalPrice ? (((d.nextDayPrice - d.signalPrice) / d.signalPrice) * 100).toFixed(1) : '—';
+    const color = d.result === 'WIN' ? 'var(--teal)' : d.result === 'LOSS' ? 'var(--red)' : 'var(--text3)';
+    return `<tr style="font-size:10px;border-bottom:1px solid #222">
+      <td style="padding:4px 8px;color:var(--text3)">${d.date}</td>
+      <td style="padding:4px 8px;font-weight:700">${d.ticker}</td>
+      <td style="padding:4px 8px;color:var(--teal)">$${d.signalPrice?.toFixed(2)||'—'}</td>
+      <td style="padding:4px 8px;color:var(--text2)">$${d.nextDayPrice?.toFixed(2)||'—'}</td>
+      <td style="padding:4px 8px;color:${color};font-weight:800">${d.result || 'PENDING'} ${pct !== '—' ? '('+pct+'%)' : ''}</td>
+    </tr>`;
+  }).join('');
+  panel.innerHTML = `
+    <div style="font-size:12px;font-weight:800;margin-bottom:10px;color:var(--teal)">📋 SIGNAL HISTORY (last 30)</div>
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr style="font-size:9px;color:var(--text3)"><th style="padding:4px 8px;text-align:left">DATE</th><th style="padding:4px 8px;text-align:left">TICKER</th><th style="padding:4px 8px;text-align:left">SIGNAL $</th><th style="padding:4px 8px;text-align:left">NEXT DAY $</th><th style="padding:4px 8px;text-align:left">RESULT</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="5" style="padding:12px;color:var(--text3);text-align:center">No signals tracked yet</td></tr>'}</tbody>
+    </table>`;
+  panel.style.display = 'block';
+}
+
+// ══════════════════════════════════════════════════════════════
+// PRE-MARKET PREP
+// ══════════════════════════════════════════════════════════════
+async function showPreMarketBriefing() {
+  const el = document.getElementById('preMarketPanel');
+  if (!el) return;
+  // Show only 7:30 AM - 9:30 AM ET
+  const now = new Date();
+  const et = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+  const h = et.getHours(), m = et.getMinutes();
+  const minutesSinceMidnight = h * 60 + m;
+  if (minutesSinceMidnight < 450 || minutesSinceMidnight >= 570) { el.style.display = 'none'; return; }
+  el.style.display = 'block';
+  el.innerHTML = `<div style="color:var(--teal);font-weight:800;font-size:13px;margin-bottom:8px">🌅 PRE-MARKET BRIEFING — ${et.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',timeZone:'America/New_York'})} ET</div><div style="color:var(--text3);font-size:11px">Scanning pre-market movers...</div>`;
+  try {
+    const watchTickers = ['NVDA','AMD','META','AAPL','MSFT','TSLA','PLTR','AMZN','QQQ','SPY'];
+    const prices = await Promise.all(watchTickers.map(t => PriceEngine.getPrice(t).catch(() => null)));
+    const movers = prices
+      .map((p, i) => p ? { ticker: watchTickers[i], chg: p.changePct ?? 0, price: p.current } : null)
+      .filter(Boolean)
+      .sort((a, b) => Math.abs(b.chg) - Math.abs(a.chg));
+    const spyData = movers.find(m => m.ticker === 'SPY');
+    const spyDir = spyData?.chg >= 0.5 ? 'BULLISH' : spyData?.chg <= -0.5 ? 'BEARISH' : 'NEUTRAL';
+    const topMovers = movers.filter(m => m.ticker !== 'SPY' && m.ticker !== 'QQQ').slice(0, 5);
+    const gappers = topMovers.filter(m => m.chg >= 2);
+
+    let aiText = '';
+    if (window.ANTHROPIC_API_KEY) {
+      const ctx = `SPY pre-market: ${spyData?.chg?.toFixed(2)||0}%. Top movers: ${topMovers.map(m=>m.ticker+' '+m.chg.toFixed(1)+'%').join(', ')}`;
+      try {
+        aiText = await callClaude(
+          'You are an expert day trader giving a 9:30 AM pre-market briefing. Be concise and actionable.',
+          `${ctx}. In 2 sentences: (1) Overall market tone today. (2) Top 2 trade setups to watch at open.`,
+          120
+        );
+      } catch(e) {}
+    }
+
+    const moverRows = topMovers.map(m => {
+      const c = m.chg >= 0 ? 'var(--teal)' : 'var(--red)';
+      return `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #1a1a1a">
+        <span style="font-weight:700">${m.ticker}</span>
+        <span style="color:${c};font-weight:800">${m.chg>=0?'+':''}${m.chg.toFixed(2)}%</span>
+        <span style="color:var(--text3)">$${m.price.toFixed(2)}</span>
+      </div>`;
+    }).join('');
+
+    el.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <div style="color:var(--teal);font-weight:800;font-size:13px;letter-spacing:1px">🌅 PRE-MARKET BRIEFING — ${et.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',timeZone:'America/New_York'})} ET</div>
+        <span style="font-size:11px;font-weight:800;padding:3px 10px;border-radius:12px;background:${spyDir==='BULLISH'?'rgba(0,255,204,0.15)':spyDir==='BEARISH'?'rgba(255,61,90,0.15)':'rgba(245,166,35,0.15)'};color:${spyDir==='BULLISH'?'var(--teal)':spyDir==='BEARISH'?'var(--red)':'var(--yellow)'}">📈 SPY PRE-MARKET: ${spyData?.chg>=0?'+':''}${spyData?.chg?.toFixed(2)||0}%</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div>
+          <div style="font-size:9px;color:var(--text3);font-weight:700;letter-spacing:1px;margin-bottom:6px">🔥 TOP PRE-MARKET MOVERS</div>
+          ${moverRows}
+        </div>
+        <div>
+          <div style="font-size:9px;color:var(--text3);font-weight:700;letter-spacing:1px;margin-bottom:6px">⚡ GAPPING UP 2%+</div>
+          ${gappers.length ? gappers.map(m=>`<div style="color:var(--teal);font-weight:800;font-size:12px">${m.ticker} +${m.chg.toFixed(1)}%</div>`).join('') : '<div style="color:var(--text3);font-size:11px">No significant gaps yet</div>'}
+        </div>
+      </div>
+      ${aiText ? `<div style="margin-top:10px;padding:8px;background:#0a1628;border:1px solid #1e3a5f;border-radius:6px;font-size:11px;color:var(--text2);line-height:1.5"><span style="color:#7c3aed;font-weight:700;font-size:9px">🧠 CLAUDE PRE-MARKET BRIEF</span><br>${aiText}</div>` : ''}
+      <div style="margin-top:10px;font-size:10px;color:var(--text3);text-align:center">Market opens at 9:30 AM ET · This panel hides at open</div>`;
+  } catch(e) {
+    el.innerHTML = `<div style="color:var(--red)">Pre-market data unavailable</div>`;
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+// BEST STOCK RIGHT NOW WIDGET
+// ══════════════════════════════════════════════════════════════
+function updateBestStockWidget(stocks) {
+  const el = document.getElementById('bestStockWidget');
+  if (!el || !stocks || !stocks.length) return;
+  // Score = % change * 10 + squeeze score * 0.3
+  const scored = stocks
+    .filter(s => s._yahoo?.price > 0)
+    .map(s => ({ ...s, _widgetScore: (s._yahoo?.changePercent ?? 0) * 10 + (s._squeeze?.score ?? 0) * 0.3 }))
+    .sort((a, b) => b._widgetScore - a._widgetScore);
+  if (!scored.length) return;
+  const best = scored[0];
+  const chg = best._yahoo?.changePercent ?? 0;
+  const price = best._yahoo?.price ?? 0;
+  const sq = best._squeeze;
+  const isBadMarket = (_marketState?.spyChg ?? 0) < -1;
+  const chgColor = chg >= 0 ? 'var(--teal)' : 'var(--red)';
+  el.style.display = 'block';
+  el.innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <div style="font-size:9px;font-weight:800;letter-spacing:2px;color:${isBadMarket?'#f5a623':'var(--teal)'}">${isBadMarket ? '⚠ BEST IN BAD MARKET — CONSIDER WAITING' : '🏆 BEST OPPORTUNITY RIGHT NOW'}</div>
+      <div style="font-size:9px;color:var(--text3);margin-left:auto">auto-updates every 5 min</div>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <div>
+        <div style="font-size:32px;font-weight:900;letter-spacing:-1px;color:var(--text)">${best.ticker}</div>
+        <div style="font-size:12px;color:var(--text2)">${best.name || best.ticker}</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:26px;font-weight:900;color:${chgColor}">$${price.toFixed(2)}</div>
+        <div style="font-size:14px;font-weight:800;color:${chgColor}">${chg>=0?'+':''}${chg.toFixed(2)}% today</div>
+      </div>
+    </div>
+    ${sq && sq.score >= 50 ? `<div style="margin-top:8px;font-size:11px;color:${sq.color};font-weight:700">🔥 SQUEEZE: ${sq.score}/100 — ${sq.label}</div>` : ''}
+    <button onclick="document.getElementById('projTicker').value='${best.ticker}';switchTab('projection',document.querySelector('.tab-btn'))" style="margin-top:8px;width:100%;padding:6px;background:var(--teal);color:#000;border:none;border-radius:6px;font-size:11px;font-weight:800;cursor:pointer">📊 ANALYZE ${best.ticker}</button>`;
+}
+
 async function runScreener() {
   const loading = document.getElementById('screenerLoading');
   loading.classList.add('show');
   const tickers = ['NVDA','AMD','META','AAPL','MSFT','GOOGL','AVGO','TSLA','PLTR','IONQ',
                    'AMZN','COIN','CRWD','NET','TQQQ','SOXL','XLE','QQQ','SPY','SHOP'];
   try {
-    const results = await Promise.all(
-      tickers.map(t => PriceEngine.getPrice(t).catch(() => null))
-    );
-    const valid = results
+    await updateMarketPulse();
+    const [priceResults, rsiResults] = await Promise.all([
+      Promise.all(tickers.map(t => PriceEngine.getPrice(t).catch(() => null))),
+      getPolygonKey()
+        ? Promise.all(tickers.map(t => fetchRealRSI(t).catch(() => null)))
+        : Promise.resolve(tickers.map(() => null))
+    ]);
+
+    const valid = priceResults
       .map((pd, i) => {
         if (!pd) return null;
         const chg = pd.changePct ?? 0;
+        const rsi = rsiResults[i] ?? 50;
+        const squeeze = calcSqueezeScore({ changePercent: chg, volRatio: pd.volume && pd.avgVolume ? pd.volume/pd.avgVolume : 2, price: pd.current }, rsi);
         return {
           ticker: tickers[i],
           name: pd.companyName || tickers[i],
-          _metrics: { cur: pd.current, score: 80, rsi: 50, movePotentialPct: 3, todayChg: chg, volRatio: 2, patternCat: 'LIVE', ema21: pd.current },
-          _yahoo:   { price: pd.current, changePercent: chg, volRatio: 2, shortName: pd.companyName || tickers[i] },
+          _metrics: { cur: pd.current, score: 80, rsi, movePotentialPct: 3, todayChg: chg, volRatio: pd.volume && pd.avgVolume ? parseFloat((pd.volume/pd.avgVolume).toFixed(2)) : 2, patternCat: 'LIVE', ema21: pd.current, momentumScore: Math.round(50 + chg * 3) },
+          _yahoo:   { price: pd.current, changePercent: chg, volRatio: pd.volume && pd.avgVolume ? parseFloat((pd.volume/pd.avgVolume).toFixed(2)) : 2, shortName: pd.companyName || tickers[i], fiftyTwoWeekHigh: 0, marketCap: 0, trailingPE: 0 },
           _news: null, _layers: {}, _composite: 80,
-          _stScore: { score: 80, verdict: 'WATCH', verdictColor: '#f5a623', checks: {}, rsi: 50 },
+          _stScore: { score: 80, verdict: 'WATCH', verdictColor: '#f5a623', checks: {}, rsi },
           _stoch: { k: 50, d: 50 },
-          _pattern: { pattern: 'LIVE', emoji: '📡', color: 'var(--teal)' }
+          _pattern: { pattern: 'LIVE', emoji: '📡', color: 'var(--teal)' },
+          _squeeze: squeeze
         };
       })
       .filter(Boolean)
       .sort((a, b) => (b._yahoo.changePercent) - (a._yahoo.changePercent));
+
+    screenerData = valid;
+    logScreenerSignals(valid);
     renderScreenerGrid(valid);
+    updateBestStockWidget(valid);
   } catch(e) {
     showToast('Screener error: ' + e.message, 'error');
   } finally {
