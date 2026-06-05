@@ -505,6 +505,7 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
 
   <!-- Market Pulse -->
   <div id="screenerMarketBanner" style="display:none;background:rgba(255,61,90,0.12);border:1px solid var(--red);border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:12px;color:var(--red);font-weight:700"></div>
+  <div id="screenerAIBanner" style="display:none;background:rgba(124,58,237,0.08);border:1px solid rgba(124,58,237,0.3);border-radius:8px;padding:14px 16px;margin-bottom:16px;"></div>
   <div id="smartMoneyStrip" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;margin-bottom:20px">
     <div class="panel" style="padding:14px">
       <div class="panel-title" style="margin-bottom:8px">📈 SPY</div>
@@ -1227,9 +1228,9 @@ function checkExtremeMove(ticker, changePct) {
 
 // ── Master watchlist ──
 const MASTER_WATCHLIST = [
-  'NVDA','AMD','AAPL','MSFT','GOOGL','META','AMZN','TSLA','AVGO','ARM',
-  'PLTR','CRM','NOW','NFLX','UBER','SHOP','ORCL','ADBE','SMCI','TSM',
-  'SPY','QQQ','IWM'
+  'IONQ','RXRX','SOUN','MSTR','COIN','HOOD','RKLB','ACHR','JOBY',
+  'SOFI','CLOV','BBAI','HIMS','AFRM','UPST','BLNK','CHPT','SPCE',
+  'CIFR','INDO','OPEN','NKLA','WKHS','VERB','PRCT'
 ];
 
 // Freshness badge HTML helper (legacy shim)
@@ -3873,66 +3874,113 @@ function showWinHistory() {
 async function showPreMarketBriefing() {
   const el = document.getElementById('preMarketPanel');
   if (!el) return;
-  // Show only 7:30 AM - 9:30 AM ET
+
+  // Show 7:00 AM – 4:00 PM ET (pre-market through close)
   const now = new Date();
   const et = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
   const h = et.getHours(), m = et.getMinutes();
   const minutesSinceMidnight = h * 60 + m;
-  if (minutesSinceMidnight < 450 || minutesSinceMidnight >= 570) { el.style.display = 'none'; return; }
-  el.style.display = 'block';
-  el.innerHTML = `<div style="color:var(--teal);font-weight:800;font-size:13px;margin-bottom:8px">🌅 PRE-MARKET BRIEFING — ${et.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',timeZone:'America/New_York'})} ET</div><div style="color:var(--text3);font-size:11px">Scanning pre-market movers...</div>`;
-  try {
-    const watchTickers = ['NVDA','AMD','META','AAPL','MSFT','TSLA','PLTR','AMZN','QQQ','SPY'];
-    const prices = await Promise.all(watchTickers.map(t => PriceEngine.getPrice(t).catch(() => null)));
-    const movers = prices
-      .map((p, i) => p ? { ticker: watchTickers[i], chg: p.changePct ?? 0, price: p.current } : null)
-      .filter(Boolean)
-      .sort((a, b) => Math.abs(b.chg) - Math.abs(a.chg));
-    const spyData = movers.find(m => m.ticker === 'SPY');
-    const spyDir = spyData?.chg >= 0.5 ? 'BULLISH' : spyData?.chg <= -0.5 ? 'BEARISH' : 'NEUTRAL';
-    const topMovers = movers.filter(m => m.ticker !== 'SPY' && m.ticker !== 'QQQ').slice(0, 5);
-    const gappers = topMovers.filter(m => m.chg >= 2);
+  if (minutesSinceMidnight < 420 || minutesSinceMidnight >= 960) { el.style.display = 'none'; return; }
 
+  el.style.display = 'block';
+  el.innerHTML = `<div style="color:var(--teal);font-weight:800;font-size:13px;margin-bottom:8px">🌅 PRE-MARKET BRIEFING — Scanning runners...</div>`;
+
+  try {
+    // Fetch top gainers from Polygon (pre-market movers)
+    let preMarketMovers = [];
+    const polygonKey = getPolygonKey();
+
+    if (polygonKey) {
+      try {
+        const gainersResp = await fetch(`https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/gainers?apiKey=${polygonKey}`);
+        if (gainersResp.ok) {
+          const gainersData = await gainersResp.json();
+          preMarketMovers = (gainersData.tickers || [])
+            .filter(t => {
+              const price = t.lastTrade?.p || t.day?.c || 0;
+              const vol = t.day?.v || 0;
+              return price >= 0.50 && price <= 50 && vol > 100000;
+            })
+            .slice(0, 10)
+            .map(t => ({
+              ticker: t.ticker,
+              price: t.lastTrade?.p || t.day?.c || 0,
+              chg: t.todaysChangePerc || 0,
+              volume: t.day?.v || 0
+            }));
+        }
+      } catch(e) {}
+    }
+
+    // Fallback: fetch from volatile watchlist
+    if (preMarketMovers.length < 3) {
+      const fallbackTickers = ['IONQ','SOUN','COIN','HOOD','MSTR','HIMS','AFRM','SOFI','RKLB','ACHR'];
+      const prices = await Promise.all(fallbackTickers.map(t => PriceEngine.getPrice(t).catch(() => null)));
+      preMarketMovers = prices
+        .map((p, i) => p ? { ticker: fallbackTickers[i], price: p.current, chg: p.changePct ?? 0, volume: p.volume || 0 } : null)
+        .filter(Boolean)
+        .sort((a, b) => Math.abs(b.chg) - Math.abs(a.chg));
+    }
+
+    // Market pulse
+    const [spyQ, qqqQ] = await Promise.all([
+      fetchYahooQuote('SPY').catch(() => null),
+      fetchYahooQuote('QQQ').catch(() => null)
+    ]);
+    const spyChg = spyQ?.changePercent ?? 0;
+    const qqqChg = qqqQ?.changePercent ?? 0;
+    const marketBias = spyChg > 0.5 ? '🟢 BULLISH' : spyChg < -0.5 ? '🔴 BEARISH' : '🟡 NEUTRAL';
+
+    // Top movers rows
+    const topMovers = preMarketMovers.slice(0, 6);
+    const moverRows = topMovers.map(m => {
+      const c = m.chg >= 0 ? 'var(--teal)' : 'var(--red)';
+      const runnerBadge = m.chg >= 10 ? `<span style="background:#ff450022;color:#ff4500;border:1px solid #ff4500;border-radius:4px;font-size:9px;padding:1px 5px;margin-left:4px;font-weight:800">🚀 RUNNER</span>` :
+                         m.chg >= 5 ? `<span style="background:#00ffcc22;color:#00ffcc;border:1px solid #00ffcc;border-radius:4px;font-size:9px;padding:1px 5px;margin-left:4px;font-weight:800">⚡ MOVER</span>` : '';
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #1a1a1a">
+        <div><span style="font-weight:800;font-size:12px">${m.ticker}</span>${runnerBadge}</div>
+        <span style="color:${c};font-weight:800;font-size:12px">${m.chg>=0?'+':''}${m.chg.toFixed(1)}%</span>
+        <span style="color:var(--text3);font-size:11px">$${m.price.toFixed(2)}</span>
+        <span style="color:var(--text3);font-size:10px">${m.volume > 1000000 ? (m.volume/1000000).toFixed(1)+'M' : m.volume > 1000 ? (m.volume/1000).toFixed(0)+'K' : m.volume} vol</span>
+      </div>`;
+    }).join('');
+
+    // Claude AI analysis of pre-market movers
     let aiText = '';
-    if (window.ANTHROPIC_API_KEY) {
-      const ctx = `SPY pre-market: ${spyData?.chg?.toFixed(2)||0}%. Top movers: ${topMovers.map(m=>m.ticker+' '+m.chg.toFixed(1)+'%').join(', ')}`;
+    if (window.ANTHROPIC_API_KEY && topMovers.length > 0) {
+      const moverSummary = topMovers.map(m =>
+        `${m.ticker}: ${m.chg >= 0 ? '+' : ''}${m.chg.toFixed(1)}% | $${m.price.toFixed(2)} | Vol: ${(m.volume/1000).toFixed(0)}K`
+      ).join('\n');
       try {
         aiText = await callClaude(
-          'You are an expert day trader giving a 9:30 AM pre-market briefing. Be concise and actionable.',
-          `${ctx}. In 2 sentences: (1) Overall market tone today. (2) Top 2 trade setups to watch at open.`,
-          120
+          `You are an expert small-cap and microcap day trading analyst. It is pre-market. Your job is to identify which stocks on this list have the setup to CONTINUE running at market open — not just stocks that already popped. For each top pick: (1) Is this early in the move or already extended? (2) What's the likely catalyst — earnings, news, squeeze, or technical? (3) What price level is the key entry or breakout? (4) What's the risk — where does the trade fail? Be direct and specific. Flag any that look like pump-and-dump or fakeouts. End with your single BEST trade idea for the open.`,
+          `Pre-market movers as of ${et.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})} ET:\n${moverSummary}\n\nMarket: SPY ${spyChg >= 0 ? '+' : ''}${spyChg.toFixed(2)}% | QQQ ${qqqChg >= 0 ? '+' : ''}${qqqChg.toFixed(2)}%\n\nWhich 2-3 have the best setup for trading at the open?`,
+          800
         );
       } catch(e) {}
     }
 
-    const moverRows = topMovers.map(m => {
-      const c = m.chg >= 0 ? 'var(--teal)' : 'var(--red)';
-      return `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #1a1a1a">
-        <span style="font-weight:700">${m.ticker}</span>
-        <span style="color:${c};font-weight:800">${m.chg>=0?'+':''}${m.chg.toFixed(2)}%</span>
-        <span style="color:var(--text3)">$${m.price.toFixed(2)}</span>
-      </div>`;
-    }).join('');
-
     el.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-        <div style="color:var(--teal);font-weight:800;font-size:13px;letter-spacing:1px">🌅 PRE-MARKET BRIEFING — ${et.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',timeZone:'America/New_York'})} ET</div>
-        <span style="font-size:11px;font-weight:800;padding:3px 10px;border-radius:12px;background:${spyDir==='BULLISH'?'rgba(0,255,204,0.15)':spyDir==='BEARISH'?'rgba(255,61,90,0.15)':'rgba(245,166,35,0.15)'};color:${spyDir==='BULLISH'?'var(--teal)':spyDir==='BEARISH'?'var(--red)':'var(--yellow)'}">📈 SPY PRE-MARKET: ${spyData?.chg>=0?'+':''}${spyData?.chg?.toFixed(2)||0}%</span>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-        <div>
-          <div style="font-size:9px;color:var(--text3);font-weight:700;letter-spacing:1px;margin-bottom:6px">🔥 TOP PRE-MARKET MOVERS</div>
-          ${moverRows}
-        </div>
-        <div>
-          <div style="font-size:9px;color:var(--text3);font-weight:700;letter-spacing:1px;margin-bottom:6px">⚡ GAPPING UP 2%+</div>
-          ${gappers.length ? gappers.map(m=>`<div style="color:var(--teal);font-weight:800;font-size:12px">${m.ticker} +${m.chg.toFixed(1)}%</div>`).join('') : '<div style="color:var(--text3);font-size:11px">No significant gaps yet</div>'}
+        <div style="color:var(--teal);font-weight:800;font-size:13px;letter-spacing:1px">🌅 PRE-MARKET RUNNER SCAN — ${et.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',timeZone:'America/New_York'})} ET</div>
+        <div style="display:flex;gap:8px">
+          <span style="font-size:11px;font-weight:800;padding:3px 10px;border-radius:12px;background:${spyChg>=0.5?'rgba(0,255,204,0.15)':spyChg<=-0.5?'rgba(255,61,90,0.15)':'rgba(245,166,35,0.15)'};color:${spyChg>=0.5?'var(--teal)':spyChg<=-0.5?'var(--red)':'var(--yellow)'}">SPY ${spyChg>=0?'+':''}${spyChg.toFixed(2)}%</span>
+          <span style="font-size:11px;font-weight:800;padding:3px 10px;border-radius:12px;background:#ffffff11;color:var(--text2)">${marketBias}</span>
         </div>
       </div>
-      ${aiText ? `<div style="margin-top:10px;padding:8px;background:#0a1628;border:1px solid #1e3a5f;border-radius:6px;font-size:11px;color:var(--text2);line-height:1.5"><span style="color:#7c3aed;font-weight:700;font-size:9px">🧠 CLAUDE PRE-MARKET BRIEF</span><br>${aiText}</div>` : ''}
-      <div style="margin-top:10px;font-size:10px;color:var(--text3);text-align:center">Market opens at 9:30 AM ET · This panel hides at open</div>`;
+      <div style="margin-bottom:12px">
+        <div style="font-size:9px;color:var(--text3);font-weight:700;letter-spacing:1px;margin-bottom:8px">🔥 TODAY'S PRE-MARKET RUNNERS & MOVERS</div>
+        ${moverRows || '<div style="color:var(--text3);font-size:11px">Fetching movers...</div>'}
+      </div>
+      ${aiText ? `
+        <div style="background:rgba(124,58,237,0.08);border:1px solid rgba(124,58,237,0.3);border-radius:6px;padding:12px">
+          <div style="font-size:9px;font-weight:800;letter-spacing:2px;color:#7c3aed;margin-bottom:8px">🧠 CLAUDE AI — PRE-MARKET ANALYSIS</div>
+          <div style="font-size:11px;color:var(--text2);line-height:1.7;white-space:pre-wrap">${aiText}</div>
+        </div>` : ''}
+      <div style="margin-top:10px;font-size:10px;color:var(--text3);text-align:center">Updates every 5 min · Market opens 9:30 AM ET · Run SCREEN NOW to see full analysis</div>`;
+
   } catch(e) {
-    el.innerHTML = `<div style="color:var(--red)">Pre-market data unavailable</div>`;
+    el.innerHTML = `<div style="color:var(--red)">Pre-market scan error: ${e.message}</div>`;
   }
 }
 
@@ -3977,64 +4025,174 @@ function updateBestStockWidget(stocks) {
 async function runScreener() {
   const loading = document.getElementById('screenerLoading');
   loading.classList.add('show');
-  const tickers = SCREENER_WATCHLIST.map(w => w.ticker);
   try {
     await updateMarketPulse();
-    // Fetch prices and Polygon OHLC (RSI + real vol) in parallel
+
+    // STEP 1: Fetch live top gainers from Polygon (dynamic runner discovery)
+    let dynamicTickers = [];
+    const polygonKey = getPolygonKey();
+
+    if (polygonKey) {
+      try {
+        const gainersUrl = `https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/gainers?apiKey=${polygonKey}`;
+        const gainersResp = await fetch(gainersUrl);
+        if (gainersResp.ok) {
+          const gainersData = await gainersResp.json();
+          const g = (gainersData.tickers || [])
+            .filter(t => {
+              const price = t.lastTrade?.p || t.day?.c || 0;
+              const volume = t.day?.v || 0;
+              const changePercent = t.todaysChangePerc || 0;
+              // Filter: price $0.50–$30, volume > 500k, up at least 3%
+              return price >= 0.50 && price <= 30 && volume > 500000 && changePercent >= 3;
+            })
+            .slice(0, 15)
+            .map(t => t.ticker);
+          dynamicTickers = g;
+          console.log('[SCREENER] Polygon gainers found:', dynamicTickers);
+        }
+      } catch(e) {
+        console.warn('[SCREENER] Polygon gainers failed:', e.message);
+      }
+    }
+
+    // STEP 2: Fallback — curated volatile microcap watchlist
+    const VOLATILE_WATCHLIST = [
+      'IONQ','RXRX','SOUN','MSTR','COIN','HOOD','RKLB','ACHR','JOBY',
+      'SOFI','CLOV','BBAI','PRCT','NKLA','WKHS','INDO','VERB','OPEN',
+      'SPCE','CIFR','HIMS','AFRM','UPST','RIDE','NKLA','BLNK','CHPT'
+    ];
+
+    const tickers = dynamicTickers.length >= 5 ? dynamicTickers : VOLATILE_WATCHLIST;
+
+    // STEP 3: Fetch prices + real Polygon OHLC (RSI + real volume) in parallel
     const [priceResults, ohlcResults] = await Promise.all([
       Promise.all(tickers.map(t => PriceEngine.getPrice(t).catch(() => null))),
-      getPolygonKey()
+      polygonKey
         ? Promise.all(tickers.map(t => fetchRealRSI(t).catch(() => ({ rsi: null, volRatio: null }))))
         : Promise.resolve(tickers.map(() => ({ rsi: null, volRatio: null })))
     ]);
 
+    // STEP 4: Score each stock with runner-specific criteria
     const valid = priceResults
       .map((pd, i) => {
-        if (!pd) return null;
-        const wl     = SCREENER_WATCHLIST[i];
+        if (!pd || !pd.current) return null;
         const chg    = pd.changePct ?? 0;
+        const price  = pd.current;
         const ohlc   = ohlcResults[i] || {};
-        // Use real Polygon vol ratio; fall back to price-engine volume if available
+        // REAL volume ratio from Polygon OHLC; fall back to price-engine volume, else null
         const realVolRatio = ohlc.volRatio
           ?? (pd.volume && pd.avgVolume && pd.avgVolume > 0 ? parseFloat((pd.volume / pd.avgVolume).toFixed(2)) : null);
         const volRatio = realVolRatio ?? 1;
         const rsi      = ohlc.rsi ?? null; // null = no Polygon key; show "—" not placeholder
-        const squeeze  = calcSqueezeScore({ changePercent: chg, volRatio, price: pd.current }, rsi ?? 50);
-        // Microcap detection: price < $20 AND vol surge 3x+
-        const isMicrocap = pd.current < 20 && volRatio >= 3 && chg >= 5;
-        const score = 80;
+        const rsiScore = rsi ?? 50;        // neutral 50 only for scoring math
+
+        // RUNNER SCORE — weights favor momentum + volume surge
+        let runnerScore = 0;
+        // Gap/momentum (40 pts) — the #1 signal for a runner
+        if (chg >= 15) runnerScore += 40;
+        else if (chg >= 10) runnerScore += 35;
+        else if (chg >= 5) runnerScore += 25;
+        else if (chg >= 3) runnerScore += 15;
+        else if (chg >= 1) runnerScore += 5;
+        // Volume surge (35 pts) — institutions/retail piling in
+        if (volRatio >= 5) runnerScore += 35;
+        else if (volRatio >= 3) runnerScore += 28;
+        else if (volRatio >= 2) runnerScore += 18;
+        else if (volRatio >= 1.5) runnerScore += 10;
+        // Price range sweet spot $1–$20 (15 pts) — microcap runner range
+        if (price >= 1 && price <= 5) runnerScore += 15;
+        else if (price >= 5 && price <= 15) runnerScore += 12;
+        else if (price >= 0.50 && price < 1) runnerScore += 8;
+        else if (price > 15 && price <= 30) runnerScore += 5;
+        // RSI momentum not exhausted (10 pts)
+        if (rsiScore >= 55 && rsiScore <= 75) runnerScore += 10;
+        else if (rsiScore >= 45 && rsiScore < 55) runnerScore += 6;
+        else if (rsiScore > 75) runnerScore += 3; // overbought — caution
+
+        runnerScore = Math.min(100, Math.max(0, Math.round(runnerScore)));
+
+        const squeeze = calcSqueezeScore({ changePercent: chg, volRatio, price }, rsiScore);
+        // Microcap detection: price < $20 AND vol surge 3x+ AND up 5%+
+        const isMicrocap = price < 20 && volRatio >= 3 && chg >= 5;
         return {
-          ticker: wl.ticker,
-          name: pd.companyName || wl.name,
+          ticker: tickers[i],
+          name: pd.companyName || tickers[i],
           _metrics: {
-            cur: pd.current, score, rsi: rsi ?? -1, // -1 = not available (shown as "—")
-            movePotentialPct: 3, todayChg: chg, volRatio,
-            patternCat: 'LIVE', ema21: pd.current,
-            momentumScore: Math.min(100, Math.round(50 + chg * 3))
+            cur: price, score: runnerScore, rsi: rsi ?? -1, // -1 = not available (shown as "—")
+            movePotentialPct: 3, todayChg: chg, volRatio: parseFloat(volRatio.toFixed(2)),
+            patternCat: chg >= 10 ? '🚀 RUNNER' : chg >= 5 ? '⚡ MOMENTUM' : '📊 SETUP',
+            ema21: price, momentumScore: runnerScore
           },
           _yahoo: {
-            price: pd.current, changePercent: chg, volRatio,
-            shortName: pd.companyName || wl.name,
+            price, changePercent: chg, volRatio: parseFloat(volRatio.toFixed(2)),
+            shortName: pd.companyName || tickers[i],
             fiftyTwoWeekHigh: 0, marketCap: 0, trailingPE: 0
           },
-          _news: null, _layers: {}, _composite: score,
-          _stScore: { score, verdict: 'WATCH', verdictColor: '#f5a623', checks: {}, rsi: rsi ?? 50 },
+          _news: null, _layers: {}, _composite: runnerScore,
+          _stScore: {
+            score: runnerScore,
+            verdict: runnerScore >= 70 ? 'BUY SETUP' : runnerScore >= 45 ? 'WATCH' : 'SKIP',
+            verdictColor: runnerScore >= 70 ? '#00ffcc' : runnerScore >= 45 ? '#f5a623' : '#888',
+            checks: {}, rsi: rsi ?? 50
+          },
           _stoch: { k: 50, d: 50 },
-          _pattern: { pattern: 'LIVE', emoji: '📡', color: 'var(--teal)' },
+          _pattern: {
+            pattern: chg >= 10 ? 'RUNNER' : chg >= 5 ? 'MOMENTUM' : 'SETUP',
+            emoji: chg >= 10 ? '🚀' : chg >= 5 ? '⚡' : '📊',
+            color: chg >= 10 ? '#ff4500' : chg >= 5 ? '#00ffcc' : '#888'
+          },
           _squeeze: squeeze,
+          _isRunner: chg >= 5 || volRatio >= 3,
+          _runnerScore: runnerScore,
           _isMicrocap: isMicrocap,
           _ohlc: ohlc
         };
       })
       .filter(Boolean)
-      .sort((a, b) => (b._yahoo.changePercent) - (a._yahoo.changePercent));
+      // Sort: runners first, then by runner score
+      .sort((a, b) => {
+        if (a._isRunner && !b._isRunner) return -1;
+        if (!a._isRunner && b._isRunner) return 1;
+        return b._runnerScore - a._runnerScore;
+      });
+
+    // STEP 5: Ask Claude AI to identify which ones have real catalyst potential
+    if (valid.length > 0 && window.ANTHROPIC_API_KEY) {
+      const stockSummary = valid.slice(0, 8).map(s =>
+        `${s.ticker}: +${s._yahoo.changePercent.toFixed(1)}% | Vol ${s._yahoo.volRatio}x avg | Price $${s._yahoo.price.toFixed(2)} | RSI ${s._metrics.rsi}`
+      ).join('\n');
+
+      try {
+        const aiAnalysis = await callClaude(
+          `You are an expert small-cap momentum trader. Given these stocks showing unusual activity today, identify which 2-3 have the highest potential for CONTINUED momentum (not just stocks that already ran). Look for: early in the move (not exhausted), volume still building, price in breakout zone, not yet overbought. For each pick: state WHY it could continue running and what price level to watch. Be specific and direct. If the market is down big today, flag that short setups may be better.`,
+          `Today's unusual movers:\n${stockSummary}\n\nWhich 2-3 have the best setup for BUYING NOW or at open tomorrow? What's the thesis for each?`,
+          600
+        );
+        // Store for display
+        window._lastScreenerAI = aiAnalysis;
+      } catch(e) {
+        window._lastScreenerAI = null;
+      }
+    }
 
     screenerData = valid;
     logScreenerSignals(valid);
     renderScreenerGrid(valid);
     updateBestStockWidget(valid);
+
+    // Show AI analysis banner if we got one
+    if (window._lastScreenerAI) {
+      const aiBanner = document.getElementById('screenerAIBanner');
+      if (aiBanner) {
+        aiBanner.innerHTML = `<div style="font-size:9px;font-weight:800;letter-spacing:2px;color:#7c3aed;margin-bottom:6px">🧠 CLAUDE AI — TOP RUNNER PICKS</div><div style="font-size:12px;line-height:1.7;color:var(--text2);white-space:pre-wrap">${window._lastScreenerAI}</div>`;
+        aiBanner.style.display = 'block';
+      }
+    }
+
   } catch(e) {
     showToast('Screener error: ' + e.message, 'error');
+    console.error('[SCREENER ERROR]', e);
   } finally {
     loading.classList.remove('show');
   }
@@ -4482,7 +4640,7 @@ async function refreshPremarketData() {
 
   // Earnings from Yahoo Finance
   try {
-    const watchTickers = ['NVDA','AMD','AAPL','MSFT','META','GOOGL','AMZN','TSLA'];
+    const watchTickers = ['IONQ','SOUN','COIN','HOOD','MSTR','HIMS','AFRM','SOFI','RKLB','ACHR'];
     const soon = [];
     for (const t of watchTickers) {
       const ed = await getEarningsDate(t);
@@ -4497,7 +4655,7 @@ async function refreshPremarketData() {
   // Pre-market gaps from Polygon
   try {
     const polyKey = getPolygonKey();
-    const watchTickers = ['NVDA','AMD','AAPL','MSFT','META','GOOGL','AMZN','TSLA','AVGO','PLTR'];
+    const watchTickers = ['IONQ','SOUN','COIN','HOOD','MSTR','HIMS','AFRM','SOFI','RKLB','ACHR'];
     if (polyKey) {
       const results = await Promise.allSettled(watchTickers.map(t => fetchPolygonQuote(t)));
       const gaps = [];
