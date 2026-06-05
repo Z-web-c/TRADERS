@@ -1071,34 +1071,31 @@ const PriceEngine = {
     const headers = { 'x-rapidapi-host': host, 'x-rapidapi-key': yahooKey };
     const nowET = () => new Date().toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit', timeZone:'America/New_York' }) + ' ET';
 
-    // Correct endpoint for this API
+    // get-quote endpoint (get-price is deprecated/404)
     try {
-      const url = `https://${host}/api/stock/get-price?region=US&symbol=${ticker}`;
-      console.log(`Fetching Yahoo price for ${ticker}...`);
+      const url = `https://${host}/api/stock/get-quote?region=US&symbol=${encodeURIComponent(ticker)}`;
+      console.log(`Fetching Yahoo quote for ${ticker}...`);
       const resp = await fetch(url, { method: 'GET', headers });
-      console.log(`Yahoo price status for ${ticker}:`, resp.status);
-      const rawText = await resp.text();
-      if (ticker === 'NVDA') console.log(`[NVDA FULL RESPONSE] status=${resp.status} headers=${JSON.stringify(Object.fromEntries(resp.headers))} body=${rawText}`);
-      const data = JSON.parse(rawText);
-      console.log(`Yahoo price data for ${ticker}:`, JSON.stringify(data).slice(0, 300));
-
-      const pd = data?.quoteSummary?.result?.[0]?.price || data?.price || data?.result?.[0] || data;
-      const raw = (v) => (v && typeof v === 'object' && 'raw' in v) ? v.raw : v;
-      const current = parseFloat(raw(pd?.regularMarketPrice) || raw(pd?.currentPrice) || 0);
-      const prevClose = parseFloat(raw(pd?.regularMarketPreviousClose) || current);
+      console.log(`Yahoo quote status for ${ticker}:`, resp.status);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      const r = data?.quoteResponse?.result?.[0] || data?.result?.[0] || data?.[0] || null;
+      if (!r) throw new Error('No result in response');
+      const current   = parseFloat(r.regularMarketPrice        || r.ask || 0);
+      const prevClose = parseFloat(r.regularMarketPreviousClose || r.regularMarketOpen || current);
 
       if (current > 0) {
         const result = {
           ticker,
           current:   parseFloat(current.toFixed(2)),
           prevClose: parseFloat(prevClose.toFixed(2)),
-          open:      parseFloat((raw(pd?.regularMarketOpen)    || current).toFixed(2)),
-          high:      parseFloat((raw(pd?.regularMarketDayHigh) || current).toFixed(2)),
-          low:       parseFloat((raw(pd?.regularMarketDayLow)  || current).toFixed(2)),
-          volume:    parseInt(raw(pd?.regularMarketVolume) || 0),
-          changeAmt: parseFloat((current - prevClose).toFixed(2)),
-          changePct: parseFloat(((current - prevClose) / prevClose * 100).toFixed(2)),
-          companyName: pd?.longName || pd?.shortName || ticker,
+          open:      parseFloat((r.regularMarketOpen    || current).toFixed(2)),
+          high:      parseFloat((r.regularMarketDayHigh || current).toFixed(2)),
+          low:       parseFloat((r.regularMarketDayLow  || current).toFixed(2)),
+          volume:    parseInt(r.regularMarketVolume || 0),
+          changeAmt: parseFloat((r.regularMarketChange || (current - prevClose)).toFixed(2)),
+          changePct: parseFloat((r.regularMarketChangePercent || (prevClose > 0 ? ((current - prevClose) / prevClose * 100) : 0)).toFixed(2)),
+          companyName: r.longName || r.shortName || ticker,
           source:    'yahoo_realtime',
           fetchedAt: Date.now(),
           displayTime: nowET()
@@ -1107,7 +1104,7 @@ const PriceEngine = {
         console.log(`✅ LIVE PRICE ${ticker}: $${current}`);
         return result;
       }
-    } catch(e) { console.error(`Yahoo price failed for ${ticker}:`, e.message); }
+    } catch(e) { console.error(`Yahoo quote failed for ${ticker}:`, e.message); }
 
     // Polygon fallback (delayed on free tier)
     if (getPolygonKey()) {
@@ -1692,27 +1689,23 @@ async function runProjection() {
       try {
         const yahooKey = sessionStorage.getItem('yahooFinanceKey') || '76d887eff9msh2656f4a3a0743c9p1396d7jsnb045a21c8728';
         const host = 'yahoo-finance166.p.rapidapi.com';
-        const url = `https://${host}/api/stock/get-price?region=US&symbol=${ticker}&t=${Date.now()}`;
-        console.log(`Fetching Yahoo price for ${ticker}...`);
+        const url = `https://${host}/api/stock/get-quote?region=US&symbol=${encodeURIComponent(ticker)}`;
+        console.log(`Fetching Yahoo quote for ${ticker}...`);
         const resp = await fetch(url, {
           method: 'GET',
-          headers: { 'x-rapidapi-host': host, 'x-rapidapi-key': yahooKey, 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' }
+          headers: { 'x-rapidapi-host': host, 'x-rapidapi-key': yahooKey }
         });
-        const rawText = await resp.text();
-        console.log(`Yahoo raw response for ${ticker}:`, rawText.slice(0, 500));
-        const data = JSON.parse(rawText);
-        const pd = data?.quoteSummary?.result?.[0]?.price || data?.price || data?.result?.[0] || data;
-        console.log(`Yahoo parsed for ${ticker}:`, { allKeys: Object.keys(pd || {}), regularMarketPrice: pd?.regularMarketPrice });
-        const rawV = (v) => (v && typeof v === 'object' && 'raw' in v) ? v.raw : v;
-        const parsed = parseFloat(rawV(pd?.regularMarketPrice) || rawV(pd?.currentPrice) || 0);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        const r = data?.quoteResponse?.result?.[0] || data?.result?.[0] || data?.[0] || null;
+        const parsed = parseFloat(r?.regularMarketPrice || r?.ask || 0);
         if (parsed > 0) {
           livePrice = parsed;
           livePriceSource = 'Yahoo Finance';
           console.log(`✅ LIVE PRICE: ${ticker} = $${livePrice}`);
-          // Bust PriceEngine cache so subsequent calls also get fresh price
           if (PriceEngine.cache[ticker]) delete PriceEngine.cache[ticker];
         } else {
-          console.warn(`⚠ Yahoo returned no price for ${ticker}. Full response:`, data);
+          console.warn(`⚠ Yahoo returned no price for ${ticker}. Response:`, data);
         }
       } catch(e) {
         console.error(`Yahoo Finance fetch failed for ${ticker}:`, e.message);
@@ -5026,17 +5019,16 @@ async function pt2FetchPrice(ticker) {
     if (pd && pd.current > 0) return pd.current;
   } catch(e) {}
 
-  // Final fallback: direct Yahoo Finance fetch (same as Projection Engine)
+  // Final fallback: direct Yahoo Finance quote fetch
   try {
     const yahooKey = sessionStorage.getItem('yahooFinanceKey') || '76d887eff9msh2656f4a3a0743c9p1396d7jsnb045a21c8728';
     const host = 'yahoo-finance166.p.rapidapi.com';
-    const url = `https://${host}/api/stock/get-price?region=US&symbol=${ticker}&t=${Date.now()}`;
-    const resp = await fetch(url, { method: 'GET', headers: { 'x-rapidapi-host': host, 'x-rapidapi-key': yahooKey, 'Cache-Control': 'no-cache' } });
+    const url = `https://${host}/api/stock/get-quote?region=US&symbol=${encodeURIComponent(ticker)}`;
+    const resp = await fetch(url, { method: 'GET', headers: { 'x-rapidapi-host': host, 'x-rapidapi-key': yahooKey } });
     if (resp.ok) {
       const data = await resp.json();
-      const pd = data?.quoteSummary?.result?.[0]?.price || data?.price || data?.result?.[0] || data;
-      const raw = (v) => (v && typeof v === 'object' && 'raw' in v) ? v.raw : v;
-      const price = parseFloat(raw(pd?.regularMarketPrice) || raw(pd?.currentPrice) || 0);
+      const r = data?.quoteResponse?.result?.[0] || data?.result?.[0] || data?.[0] || null;
+      const price = parseFloat(r?.regularMarketPrice || r?.ask || 0);
       if (price > 0) return price;
     }
   } catch(e) {}
