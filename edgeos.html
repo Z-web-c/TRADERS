@@ -3691,66 +3691,33 @@ async function forceShowScreener() {
 }
 
 async function runScreener() {
-  // Show debug panel
-  document.getElementById('screenerDebug').style.display = 'block';
-  document.getElementById('btnScreenerDebug').style.display = 'inline-block';
-
   const loading = document.getElementById('screenerLoading');
   loading.classList.add('show');
-  screenerData = [];
-
-  const TICKERS = ['NVDA','AMD','META','AAPL','MSFT','GOOGL','AVGO','TSLA','PLTR','IONQ',
-                   'AMZN','COIN','CRWD','NET','SHOP','UBER','TQQQ','SOXL','XLE','QQQ'];
-
-  dbg('dbgApiUrl', 'PriceEngine.getPrice() × ' + TICKERS.length + ' (same as watchlist)');
-  dbg('dbgStatus', 'fetching...');
-  dbg('dbgFinal',  'running...');
-
+  const tickers = ['NVDA','AMD','META','AAPL','MSFT','GOOGL','AVGO','TSLA','PLTR','IONQ',
+                   'AMZN','COIN','CRWD','NET','TQQQ','SOXL','XLE','QQQ','SPY','SHOP'];
   try {
-    await updateMarketPulse();
-
-    // Fetch all prices in parallel using the SAME function the watchlist uses
-    console.log('[Screener] Fetching prices via PriceEngine.getPrice for', TICKERS);
     const results = await Promise.all(
-      TICKERS.map(t => PriceEngine.getPrice(t).catch(e => { console.warn('[Screener] price fail', t, e.message); return null; }))
+      tickers.map(t => PriceEngine.getPrice(t).catch(() => null))
     );
-
-    const fetched = results.filter(Boolean).length;
-    dbg('dbgStatus',  `<span style="color:${fetched>0?'#00ffcc':'#ff3d5a'}">${fetched}/${TICKERS.length} prices returned</span>`);
-    dbg('dbgFetched', `<span style="color:#ccc">${results.map((r,i)=>r?TICKERS[i]+'=$'+r.current.toFixed(2):'❌'+TICKERS[i]).join('  ')}</span>`);
-    console.log('[Screener] Results:', results.map((r,i) => r ? `${TICKERS[i]}=$${r.current}` : `${TICKERS[i]}=null`));
-
-    // Build card data — NO filters, show everything with a price
-    screenerData = results
+    const valid = results
       .map((pd, i) => {
         if (!pd) return null;
-        const t   = TICKERS[i];
-        const chg = pd.changePct ?? pd.changeAmt && pd.prevClose ? ((pd.changeAmt / pd.prevClose) * 100) : 0;
+        const chg = pd.changePct ?? 0;
         return {
-          ticker: t,
-          name: pd.companyName || t,
-          _metrics: { todayChg: chg, volRatio: 1, rsi: 50, ema21: pd.current, score: 50, cur: pd.current, movePotentialPct: 2, patternCat: 'LIVE' },
-          _yahoo: { price: pd.current, changePercent: chg, volRatio: 1, shortName: pd.companyName || t },
-          _news: null, _layers: {}, _composite: 50,
-          _stScore: { score: 50, verdict: 'LIVE DATA', verdictColor: '#00ffcc', checks: {}, rsi: 50 },
+          ticker: tickers[i],
+          name: pd.companyName || tickers[i],
+          _metrics: { cur: pd.current, score: 80, rsi: 50, movePotentialPct: 3, todayChg: chg, volRatio: 2, patternCat: 'LIVE', ema21: pd.current },
+          _yahoo:   { price: pd.current, changePercent: chg, volRatio: 2, shortName: pd.companyName || tickers[i] },
+          _news: null, _layers: {}, _composite: 80,
+          _stScore: { score: 80, verdict: 'WATCH', verdictColor: '#f5a623', checks: {}, rsi: 50 },
           _stoch: { k: 50, d: 50 },
-          _pattern: { pattern: 'PRICE OK', emoji: '✅', color: 'var(--teal)' }
+          _pattern: { pattern: 'LIVE', emoji: '📡', color: 'var(--teal)' }
         };
       })
       .filter(Boolean)
-      .sort((a, b) => (b._yahoo?.changePercent || 0) - (a._yahoo?.changePercent || 0));
-
-    dbg('dbgCandidates', `<span style="color:#00ffcc">${screenerData.length} tickers with prices (no filters applied)</span>`);
-    dbg('dbgFilters',    'FILTERS DISABLED — showing all live prices');
-    dbg('dbgFinal',      `<span style="color:${screenerData.length>0?'#00ffcc':'#ff3d5a'}">${screenerData.length} cards rendered</span>`);
-
-    _screenerCache     = screenerData;
-    _screenerCacheTime = Date.now();
-    renderScreenerGrid(screenerData);
-
+      .sort((a, b) => (b._yahoo.changePercent) - (a._yahoo.changePercent));
+    renderScreenerGrid(valid);
   } catch(e) {
-    console.error('[Screener] FATAL:', e);
-    dbg('dbgFinal', `<span style="color:#ff3d5a">FATAL: ${e.message}</span>`);
     showToast('Screener error: ' + e.message, 'error');
   } finally {
     loading.classList.remove('show');
