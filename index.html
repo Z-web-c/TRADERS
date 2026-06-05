@@ -538,6 +538,7 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
     <div class="chip" onclick="filterScreener('MOMENTUM',this)">🌅 MORNING MOMENTUM</div>
     <div class="chip" onclick="runRocketWatch(this)">🚀 ROCKET WATCH</div>
     <div class="chip" onclick="filterScreener('SQUEEZE',this)">🔥 SQUEEZE WATCH</div>
+    <div class="chip" onclick="filterScreener('MICROCAP',this)" style="border-color:#ff4500;color:#ff4500">⚠️ MICROCAP MODE</div>
   </div>
 
   <div id="screenerLoading" class="loading"><div class="spinner"></div>SCANNING UNIVERSE...</div>
@@ -2163,46 +2164,33 @@ async function runBearCase() { await runStressTest(); }
 // ============================================================
 
 const SCREENER_WATCHLIST = [
-  { ticker:'NVDA',  name:'NVIDIA Corp',            category:'MEGA_TECH' },
-  { ticker:'AMD',   name:'Advanced Micro Devices', category:'MEGA_TECH' },
-  { ticker:'AAPL',  name:'Apple Inc',              category:'MEGA_TECH' },
-  { ticker:'MSFT',  name:'Microsoft Corp',         category:'MEGA_TECH' },
-  { ticker:'META',  name:'Meta Platforms',         category:'MEGA_TECH' },
-  { ticker:'GOOGL', name:'Alphabet Inc',           category:'MEGA_TECH' },
-  { ticker:'AVGO',  name:'Broadcom Inc',           category:'MEGA_TECH' },
-  { ticker:'ARM',   name:'Arm Holdings',           category:'MEGA_TECH' },
-  { ticker:'QCOM',  name:'Qualcomm Inc',           category:'MEGA_TECH' },
-  { ticker:'MU',    name:'Micron Technology',      category:'MEGA_TECH' },
-  { ticker:'SMCI',  name:'Super Micro Computer',   category:'MEGA_TECH' },
-  { ticker:'PLTR',  name:'Palantir Technologies',  category:'GROWTH' },
-  { ticker:'IONQ',  name:'IonQ Inc',               category:'GROWTH' },
-  { ticker:'TSLA',  name:'Tesla Inc',              category:'GROWTH' },
-  { ticker:'AMZN',  name:'Amazon.com',             category:'GROWTH' },
-  { ticker:'NFLX',  name:'Netflix Inc',            category:'GROWTH' },
-  { ticker:'COIN',  name:'Coinbase Global',        category:'GROWTH' },
-  { ticker:'HOOD',  name:'Robinhood Markets',      category:'GROWTH' },
-  { ticker:'MSTR',  name:'MicroStrategy Inc',      category:'GROWTH' },
-  { ticker:'CRWD',  name:'CrowdStrike Holdings',   category:'GROWTH' },
-  { ticker:'NET',   name:'Cloudflare Inc',         category:'GROWTH' },
-  { ticker:'SNOW',  name:'Snowflake Inc',          category:'GROWTH' },
-  { ticker:'SHOP',  name:'Shopify Inc',            category:'GROWTH' },
-  { ticker:'DDOG',  name:'Datadog Inc',            category:'GROWTH' },
-  { ticker:'UBER',  name:'Uber Technologies',      category:'GROWTH' },
-  { ticker:'ABNB',  name:'Airbnb Inc',             category:'GROWTH' },
-  { ticker:'RBLX',  name:'Roblox Corp',            category:'GROWTH' },
-  { ticker:'SOFI',  name:'SoFi Technologies',      category:'GROWTH' },
-  { ticker:'RIVN',  name:'Rivian Automotive',      category:'GROWTH' },
-  { ticker:'JPM',   name:'JPMorgan Chase',         category:'FINANCE' },
-  { ticker:'GS',    name:'Goldman Sachs',          category:'FINANCE' },
-  { ticker:'V',     name:'Visa Inc',               category:'FINANCE' },
-  { ticker:'XOM',   name:'ExxonMobil Corp',        category:'ENERGY' },
-  { ticker:'CVX',   name:'Chevron Corp',           category:'ENERGY' },
-  { ticker:'XLE',   name:'Energy Sector ETF',      category:'SECTOR_ETF' },
-  { ticker:'QQQ',   name:'Nasdaq 100 ETF',         category:'ETF' },
-  { ticker:'SPY',   name:'S&P 500 ETF',            category:'ETF' },
-  { ticker:'TQQQ',  name:'QQQ 3x Bull ETF',        category:'ETF' },
-  { ticker:'SOXL',  name:'Semis 3x Bull ETF',      category:'ETF' },
-  { ticker:'IWM',   name:'Russell 2000 ETF',       category:'ETF' }
+  { ticker:'TSLA',  name:'Tesla Inc',              category:'VOLATILE' },
+  { ticker:'NVDA',  name:'NVIDIA Corp',            category:'VOLATILE' },
+  { ticker:'AMD',   name:'Advanced Micro Devices', category:'VOLATILE' },
+  { ticker:'PLTR',  name:'Palantir Technologies',  category:'VOLATILE' },
+  { ticker:'COIN',  name:'Coinbase Global',        category:'VOLATILE' },
+  { ticker:'MSTR',  name:'MicroStrategy Inc',      category:'VOLATILE' },
+  { ticker:'MARA',  name:'Marathon Digital',       category:'VOLATILE' },
+  { ticker:'RIOT',  name:'Riot Platforms',         category:'VOLATILE' },
+  { ticker:'CLSK',  name:'CleanSpark Inc',         category:'VOLATILE' },
+  { ticker:'SOFI',  name:'SoFi Technologies',      category:'VOLATILE' },
+  { ticker:'HOOD',  name:'Robinhood Markets',      category:'VOLATILE' },
+  { ticker:'AFRM',  name:'Affirm Holdings',        category:'VOLATILE' },
+  { ticker:'SMCI',  name:'Super Micro Computer',   category:'VOLATILE' },
+  { ticker:'RBLX',  name:'Roblox Corp',            category:'VOLATILE' },
+  { ticker:'NET',   name:'Cloudflare Inc',         category:'VOLATILE' },
+  { ticker:'SNAP',  name:'Snap Inc',               category:'VOLATILE' },
+  { ticker:'DKNG',  name:'DraftKings Inc',         category:'VOLATILE' },
+  { ticker:'CVNA',  name:'Carvana Co',             category:'VOLATILE' },
+  { ticker:'UPST',  name:'Upstart Holdings',       category:'VOLATILE' },
+  { ticker:'IONQ',  name:'IonQ Inc',               category:'VOLATILE' },
+  { ticker:'SOUN',  name:'SoundHound AI',          category:'VOLATILE' },
+  { ticker:'ARM',   name:'Arm Holdings',           category:'VOLATILE' },
+  { ticker:'LCID',  name:'Lucid Group',            category:'VOLATILE' },
+  { ticker:'RIVN',  name:'Rivian Automotive',      category:'VOLATILE' },
+  { ticker:'SHOP',  name:'Shopify Inc',            category:'VOLATILE' },
+  { ticker:'NFLX',  name:'Netflix Inc',            category:'VOLATILE' },
+  { ticker:'UBER',  name:'Uber Technologies',      category:'VOLATILE' },
 ];
 
 // 5-minute result cache
@@ -2970,19 +2958,26 @@ function renderScreenerGrid(data) {
     const msColor   = s.momentumScore >= 75 ? '#00e5b0' : s.momentumScore >= 50 ? '#f5a623' : '#888';
     const sl = scoreLabel(s.score);
 
+    const isMicrocap = !!stock._isMicrocap;
     const card = document.createElement('div');
     card.className = `screener-card ${badgeCls}`;
+    if (isMicrocap) card.style.cssText += ';border-color:#ff4500!important;box-shadow:0 0 12px rgba(255,69,0,0.25)';
     card.setAttribute('data-ticker', stock.ticker);
     card.setAttribute('data-score', s.score);
     card.setAttribute('data-pattern', s.patternCat);
     card.setAttribute('data-volratio', volRatio.toFixed(2));
+    const rsiDisplay = (s.rsi === -1 || s.rsi == null) ? '—' : s.rsi.toFixed(0);
+    const rsiColor   = (s.rsi === -1 || s.rsi == null) ? 'var(--text3)' : s.rsi > 80 ? 'var(--red)' : (s.rsi >= 45 && s.rsi <= 65) ? 'var(--teal)' : s.rsi > 65 ? '#f5a623' : 'inherit';
+    const volRatioDisplay = volRatio.toFixed(1);
+    const volColor   = volRatio >= 3 ? 'var(--teal)' : volRatio >= 1.5 ? '#f5a623' : 'inherit';
     card.innerHTML = `
+      ${isMicrocap ? `<div style="font-size:9px;background:rgba(255,69,0,0.2);border:1px solid #ff4500;border-radius:4px;padding:3px 8px;margin-bottom:6px;color:#ff4500;font-weight:800;letter-spacing:1px">⚠️ HIGH RISK — LOW-FLOAT MICROCAP · POSITION SMALL · CAN HALT WITH NO BUYERS</div>` : ''}
       ${s.isPreBreakout ? '<div style="font-size:9px;color:#ff9900;font-weight:700;margin-bottom:4px;letter-spacing:1px">🔥 PRE-BREAKOUT SETUP</div>' : ''}
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:2px">
         <div class="sc-ticker">${stock.ticker}</div>
         <span class="signal signal-${badgeCls}">${badgeText}</span>
       </div>
-      <div class="sc-name">${yq?.shortName || stock.name}${mcapStr ? ' <span style="color:var(--text3);font-size:9px">'+mcapStr+'</span>' : ''}</div>
+      <div class="sc-name">${yq?.shortName || stock.name}${mcapStr ? ' <span style="color:var(--text3);font-size:9px">'+mcapStr+'</span>' : ''}${isMicrocap ? ' <span style="color:#ff4500;font-size:9px;font-weight:700">· Price $'+curPrice.toFixed(2)+' · Vol '+volRatioDisplay+'x</span>' : ''}</div>
       <div style="margin:8px 0 6px;background:var(--bg3);border-radius:6px;padding:10px">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <div>
@@ -2995,13 +2990,14 @@ function renderScreenerGrid(data) {
           </div>
         </div>
         <div style="display:flex;gap:8px;margin-top:8px">
-          <div style="flex:1;font-size:9px;color:var(--text3)">Vol surge: <span style="color:${volRatio>=2?'var(--teal)':volRatio>=1.5?'#f5a623':'inherit'};font-weight:700">${volRatio.toFixed(1)}x${volRatio>=3?' 🔥':''}</span></div>
-          <div style="flex:1;font-size:9px;color:var(--text3)">RSI: <span style="color:${s.rsi>80?'var(--red)':s.rsi>=55&&s.rsi<=75?'var(--teal)':'inherit'};font-weight:700">${s.rsi.toFixed(0)}</span></div>
+          <div style="flex:1;font-size:9px;color:var(--text3)">Vol surge: <span style="color:${volColor};font-weight:700">${volRatioDisplay}x${volRatio>=3?' 🔥':''}</span></div>
+          <div style="flex:1;font-size:9px;color:var(--text3)">RSI(14): <span style="color:${rsiColor};font-weight:700">${rsiDisplay}</span></div>
           <div style="flex:1;font-size:9px;color:var(--text3)">52wk high: <span style="color:${proxColor};font-weight:700">${upsidePct ? upsidePct+'% away' : '—'}</span></div>
         </div>
       </div>
       ${(() => { const sq = stock._squeeze; if (!sq || sq.score < 40) return ''; return `<div style="margin:6px 0;padding:8px 12px;background:${sq.score>=80?'rgba(255,69,0,0.15)':sq.score>=60?'rgba(255,153,0,0.12)':'rgba(245,166,35,0.08)'};border:1px solid ${sq.color};border-radius:6px;display:flex;align-items:center;justify-content:space-between;box-shadow:${sq.glow}"><div><span style="color:${sq.color};font-size:14px;font-weight:900">${sq.label} SQUEEZE</span><div style="font-size:9px;color:var(--text3);margin-top:2px">Short squeeze potential score</div></div><div style="font-size:28px;font-weight:900;color:${sq.color};text-shadow:${sq.glow}">${sq.score}<span style="font-size:11px">/100</span></div></div>`; })()}
       ${newsHtml}
+      ${isMicrocap ? `<div style="margin:6px 0;padding:7px 10px;background:rgba(255,69,0,0.1);border:1px solid #ff450066;border-radius:6px;font-size:9px;color:#ff9977;line-height:1.6"><b style="color:#ff4500">⚠️ MICROCAP RISK WARNING</b><br>Low-float stock. Can halt or gap down instantly with no buyers. Wide bid/ask spread likely. Never risk more than 1% of account. Set a hard stop. Easy to get trapped on the way down.</div>` : ''}
       <div id="sc-ai-${stock.ticker}" style="margin:8px 0;padding:8px;background:#0a1628;border:1px solid #1e3a5f;border-radius:6px;font-size:10px;color:var(--text3);min-height:44px;line-height:1.5">
         <span style="color:#7c3aed;font-weight:700;font-size:9px">🤖 CLAUDE AI</span><br>Analyzing momentum data...
       </div>
@@ -3032,11 +3028,11 @@ function renderScreenerGrid(data) {
     });
     grid.appendChild(card);
     // Async: load Claude AI reasoning
-    loadScreenerAI(stock.ticker, s, yq, stock._news);
+    loadScreenerAI(stock.ticker, s, yq, stock._news, isMicrocap);
   });
 }
 
-async function loadScreenerAI(ticker, metrics, yahooData, news) {
+async function loadScreenerAI(ticker, metrics, yahooData, news, isMicrocap) {
   const el = document.getElementById(`sc-ai-${ticker}`);
   if (!el) return;
   if (!window.ANTHROPIC_API_KEY) {
@@ -3046,10 +3042,11 @@ async function loadScreenerAI(ticker, metrics, yahooData, news) {
   try {
     const newsCtx = news ? `Latest news: "${news.headline}"` : '';
     const yahooCtx = yahooData ? `Price $${yahooData.price?.toFixed(2)}, Change ${yahooData.changePercent?.toFixed(2)}%, Volume ${yahooData.volRatio?.toFixed(1)}x avg, 52wk high $${yahooData.fiftyTwoWeekHigh?.toFixed(2)}, PE ${yahooData.trailingPE?.toFixed(1)||'N/A'}, MarketCap ${yahooData.marketCap ? (yahooData.marketCap/1e9).toFixed(1)+'B' : 'N/A'}` : `Price $${metrics.cur?.toFixed(2)}, Change ${metrics.todayChg?.toFixed(2)}%`;
+    const microcapCtx = isMicrocap ? ' THIS IS A LOW-FLOAT MICROCAP under $20. You MUST explicitly mention halt risk, manipulation risk, and spread risk in your verdict.' : '';
     const raw = await callClaude(
-      'You are an expert momentum trader. Given this real Yahoo Finance market data and any news catalyst, give your verdict in 2 sentences: (1) WHY this stock is moving today. (2) BUY, WATCH, or SKIP — and the single most important reason. Be direct and specific. Start with the action word.',
-      `${ticker}: ${yahooCtx}. RSI ${metrics.rsi?.toFixed(0)}, EMA9 $${metrics.ema9?.toFixed(2)}, EMA21 $${metrics.ema21?.toFixed(2)}, Momentum score ${metrics.momentumScore}. ${newsCtx}`,
-      150
+      `You are an expert momentum trader.${microcapCtx} Given this real market data and any news catalyst, give your verdict in 2 sentences: (1) WHY this stock is moving today. (2) BUY, WATCH, or SKIP — and the single most important reason. Be direct and specific. Start with the action word.`,
+      `${ticker}: ${yahooCtx}. RSI ${metrics.rsi === -1 ? 'N/A' : metrics.rsi?.toFixed(0)}, EMA21 $${metrics.ema21?.toFixed(2)}, Momentum score ${metrics.momentumScore}. ${newsCtx}`,
+      160
     );
     const verdict = raw.trim();
     const color = verdict.startsWith('BUY') ? 'var(--teal)' : verdict.startsWith('SKIP') ? 'var(--red)' : '#f5a623';
@@ -3342,6 +3339,12 @@ function filterScreener(filter, el) {
   else if (filter === 'HIGHVOL')       filtered = filtered.filter(s => (s._metrics?.volRatio||0) > 2.0);
   else if (filter === 'MOMENTUM')      filtered = filtered.filter(s => (s._metrics?.preMarketChg||0) >= 2 && (s._metrics?.volRatio||0) >= 0.5);
   else if (filter === 'SQUEEZE')     { filtered = screenerData.filter(s => (s._squeeze?.score ?? 0) >= 60).sort((a,b) => (b._squeeze?.score??0) - (a._squeeze?.score??0)); }
+  else if (filter === 'MICROCAP')   {
+    filtered = screenerData
+      .filter(s => (s._yahoo?.price ?? 0) < 20 && (s._metrics?.volRatio ?? 0) >= 3 && (s._yahoo?.changePercent ?? 0) >= 5)
+      .map(s => ({ ...s, _isMicrocap: true }))
+      .sort((a,b) => (b._metrics?.volRatio??0) - (a._metrics?.volRatio??0));
+  }
   else if (filter === 'SECTOR') {
     // top 3 by score from sector ETFs
     const sectorTickers = ['XLK','XLF','XLE','XLV','XLI','XLC'];
@@ -3708,16 +3711,19 @@ async function forceShowScreener() {
 }
 
 async function fetchRealRSI(ticker) {
+  // Returns { rsi, volRatio, avgVolume, todayVolume } — one Polygon call for both
   try {
     const end = new Date().toISOString().split('T')[0];
-    const startD = new Date(Date.now() - 30*24*60*60*1000).toISOString().split('T')[0];
-    const url = `https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${startD}/${end}?adjusted=true&sort=asc&limit=30&apiKey=${getPolygonKey()}`;
+    const startD = new Date(Date.now() - 35*24*60*60*1000).toISOString().split('T')[0];
+    const url = `https://api.polygon.io/v2/aggs/ticker/${ticker}/range/1/day/${startD}/${end}?adjusted=true&sort=asc&limit=35&apiKey=${getPolygonKey()}`;
     const resp = await fetch(url);
-    if (!resp.ok) return null;
+    if (!resp.ok) return { rsi: null, volRatio: null };
     const json = await resp.json();
     const bars = json.results;
-    if (!bars || bars.length < 15) return null;
+    if (!bars || bars.length < 15) return { rsi: null, volRatio: null };
     const closes = bars.map(b => b.c);
+    const volumes = bars.map(b => b.v);
+
     // Wilder's RSI(14)
     const period = 14;
     let gains = 0, losses = 0;
@@ -3732,10 +3738,16 @@ async function fetchRealRSI(ticker) {
       avgGain = (avgGain * (period-1) + Math.max(diff, 0)) / period;
       avgLoss = (avgLoss * (period-1) + Math.max(-diff, 0)) / period;
     }
-    if (avgLoss === 0) return 100;
-    const rs = avgGain / avgLoss;
-    return parseFloat((100 - (100 / (1 + rs))).toFixed(1));
-  } catch(e) { return null; }
+    const rsi = avgLoss === 0 ? 100 : parseFloat((100 - (100 / (1 + avgGain/avgLoss))).toFixed(1));
+
+    // Real volume ratio: today / 20-day average (exclude today from average)
+    const todayVolume = volumes[volumes.length - 1];
+    const pastVols = volumes.slice(0, -1).slice(-20);
+    const avgVolume = Math.round(pastVols.reduce((a, b) => a + b, 0) / pastVols.length);
+    const volRatio = avgVolume > 0 ? parseFloat((todayVolume / avgVolume).toFixed(2)) : null;
+
+    return { rsi, volRatio, avgVolume, todayVolume };
+  } catch(e) { return { rsi: null, volRatio: null }; }
 }
 
 function calcSqueezeScore(yq, rsi) {
@@ -3965,33 +3977,53 @@ function updateBestStockWidget(stocks) {
 async function runScreener() {
   const loading = document.getElementById('screenerLoading');
   loading.classList.add('show');
-  const tickers = ['NVDA','AMD','META','AAPL','MSFT','GOOGL','AVGO','TSLA','PLTR','IONQ',
-                   'AMZN','COIN','CRWD','NET','TQQQ','SOXL','XLE','QQQ','SPY','SHOP'];
+  const tickers = SCREENER_WATCHLIST.map(w => w.ticker);
   try {
     await updateMarketPulse();
-    const [priceResults, rsiResults] = await Promise.all([
+    // Fetch prices and Polygon OHLC (RSI + real vol) in parallel
+    const [priceResults, ohlcResults] = await Promise.all([
       Promise.all(tickers.map(t => PriceEngine.getPrice(t).catch(() => null))),
       getPolygonKey()
-        ? Promise.all(tickers.map(t => fetchRealRSI(t).catch(() => null)))
-        : Promise.resolve(tickers.map(() => null))
+        ? Promise.all(tickers.map(t => fetchRealRSI(t).catch(() => ({ rsi: null, volRatio: null }))))
+        : Promise.resolve(tickers.map(() => ({ rsi: null, volRatio: null })))
     ]);
 
     const valid = priceResults
       .map((pd, i) => {
         if (!pd) return null;
-        const chg = pd.changePct ?? 0;
-        const rsi = rsiResults[i] ?? 50;
-        const squeeze = calcSqueezeScore({ changePercent: chg, volRatio: pd.volume && pd.avgVolume ? pd.volume/pd.avgVolume : 2, price: pd.current }, rsi);
+        const wl     = SCREENER_WATCHLIST[i];
+        const chg    = pd.changePct ?? 0;
+        const ohlc   = ohlcResults[i] || {};
+        // Use real Polygon vol ratio; fall back to price-engine volume if available
+        const realVolRatio = ohlc.volRatio
+          ?? (pd.volume && pd.avgVolume && pd.avgVolume > 0 ? parseFloat((pd.volume / pd.avgVolume).toFixed(2)) : null);
+        const volRatio = realVolRatio ?? 1;
+        const rsi      = ohlc.rsi ?? null; // null = no Polygon key; show "—" not placeholder
+        const squeeze  = calcSqueezeScore({ changePercent: chg, volRatio, price: pd.current }, rsi ?? 50);
+        // Microcap detection: price < $20 AND vol surge 3x+
+        const isMicrocap = pd.current < 20 && volRatio >= 3 && chg >= 5;
+        const score = 80;
         return {
-          ticker: tickers[i],
-          name: pd.companyName || tickers[i],
-          _metrics: { cur: pd.current, score: 80, rsi, movePotentialPct: 3, todayChg: chg, volRatio: pd.volume && pd.avgVolume ? parseFloat((pd.volume/pd.avgVolume).toFixed(2)) : 2, patternCat: 'LIVE', ema21: pd.current, momentumScore: Math.round(50 + chg * 3) },
-          _yahoo:   { price: pd.current, changePercent: chg, volRatio: pd.volume && pd.avgVolume ? parseFloat((pd.volume/pd.avgVolume).toFixed(2)) : 2, shortName: pd.companyName || tickers[i], fiftyTwoWeekHigh: 0, marketCap: 0, trailingPE: 0 },
-          _news: null, _layers: {}, _composite: 80,
-          _stScore: { score: 80, verdict: 'WATCH', verdictColor: '#f5a623', checks: {}, rsi },
+          ticker: wl.ticker,
+          name: pd.companyName || wl.name,
+          _metrics: {
+            cur: pd.current, score, rsi: rsi ?? -1, // -1 = not available (shown as "—")
+            movePotentialPct: 3, todayChg: chg, volRatio,
+            patternCat: 'LIVE', ema21: pd.current,
+            momentumScore: Math.min(100, Math.round(50 + chg * 3))
+          },
+          _yahoo: {
+            price: pd.current, changePercent: chg, volRatio,
+            shortName: pd.companyName || wl.name,
+            fiftyTwoWeekHigh: 0, marketCap: 0, trailingPE: 0
+          },
+          _news: null, _layers: {}, _composite: score,
+          _stScore: { score, verdict: 'WATCH', verdictColor: '#f5a623', checks: {}, rsi: rsi ?? 50 },
           _stoch: { k: 50, d: 50 },
           _pattern: { pattern: 'LIVE', emoji: '📡', color: 'var(--teal)' },
-          _squeeze: squeeze
+          _squeeze: squeeze,
+          _isMicrocap: isMicrocap,
+          _ohlc: ohlc
         };
       })
       .filter(Boolean)
