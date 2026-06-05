@@ -526,6 +526,27 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
   </div>
 
   <div id="screenerLoading" class="loading"><div class="spinner"></div>SCANNING UNIVERSE...</div>
+
+  <!-- DEBUG PANEL -->
+  <div id="screenerDebug" style="display:none;background:#0a0a0a;border:1px solid #ff9900;border-radius:8px;padding:16px;margin-bottom:16px;font-family:monospace;font-size:11px;line-height:1.7">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+      <span style="color:#ff9900;font-weight:800;font-size:13px">🔬 SCREENER DEBUG</span>
+      <div style="display:flex;gap:8px">
+        <button onclick="forceShowScreener()" style="background:#ff9900;color:#000;border:none;padding:5px 12px;border-radius:4px;font-size:11px;font-weight:800;cursor:pointer">⚡ FORCE SHOW (no filters)</button>
+        <button onclick="document.getElementById('screenerDebug').style.display='none'" style="background:#222;color:#aaa;border:1px solid #444;padding:5px 10px;border-radius:4px;font-size:11px;cursor:pointer">✕ HIDE</button>
+      </div>
+    </div>
+    <div id="dbgApiUrl"    style="color:#aaa"><b style="color:#fff">API URL:</b> —</div>
+    <div id="dbgStatus"    style="color:#aaa"><b style="color:#fff">Status:</b> —</div>
+    <div id="dbgRaw"       style="color:#aaa;word-break:break-all"><b style="color:#fff">Raw (200 chars):</b> —</div>
+    <div id="dbgFetched"   style="color:#aaa"><b style="color:#fff">Tickers fetched:</b> —</div>
+    <div id="dbgCandidates" style="color:#aaa"><b style="color:#fff">Passed UP+$10 filter:</b> —</div>
+    <div id="dbgCharts"    style="color:#aaa"><b style="color:#fff">Charts loaded:</b> —</div>
+    <div id="dbgFilters"   style="color:#aaa;white-space:pre-wrap"><b style="color:#fff">Filter rejections:</b> —</div>
+    <div id="dbgFinal"     style="color:#00ffcc"><b style="color:#fff">Final results:</b> —</div>
+  </div>
+  <button id="btnScreenerDebug" onclick="toggleScreenerDebug()" style="display:none;background:#1a1a1a;color:#ff9900;border:1px solid #ff9900;padding:5px 14px;border-radius:4px;font-size:11px;cursor:pointer;margin-bottom:12px">🔬 SHOW DEBUG</button>
+
   <div id="screenerGrid" class="screener-grid"></div>
 
   <!-- ROCKET WATCH -->
@@ -3624,6 +3645,51 @@ function calcShortTermScore(bars, yq, stoch, pattern, spyChg, vix) {
   return { score, checks, rsi, ma15, ma20, ma50, maAligned, extPct, verdict, verdictColor };
 }
 
+function dbg(id, html) {
+  const el = document.getElementById(id);
+  if (el) el.innerHTML = el.innerHTML.split('</b>')[0] + '</b> ' + html;
+}
+function toggleScreenerDebug() {
+  const panel = document.getElementById('screenerDebug');
+  const btn   = document.getElementById('btnScreenerDebug');
+  if (panel.style.display === 'none') { panel.style.display = 'block'; btn.textContent = '🔬 HIDE DEBUG'; }
+  else { panel.style.display = 'none'; btn.textContent = '🔬 SHOW DEBUG'; }
+}
+
+async function forceShowScreener() {
+  console.log('[FORCE SHOW] Bypassing all filters — showing raw batch data for first 5 tickers');
+  const key  = getYahooKey();
+  const host = YAHOO_HOST;
+  const sample = SCREENER_WATCHLIST.slice(0, 5).map(b => b.ticker);
+  const url = `https://${host}/api/stock/get-quote?region=US&symbol=${encodeURIComponent(sample.join(','))}`;
+  dbg('dbgApiUrl', url);
+  try {
+    const resp = await fetch(url, { headers: { 'x-rapidapi-host': host, 'x-rapidapi-key': key } });
+    dbg('dbgStatus', `<span style="color:${resp.ok?'#00ffcc':'#ff3d5a'}">${resp.status} ${resp.statusText}</span>`);
+    const text = await resp.text();
+    dbg('dbgRaw', `<span style="color:#ccc">${text.slice(0, 300).replace(/</g,'&lt;')}</span>`);
+    let json;
+    try { json = JSON.parse(text); } catch(e) { dbg('dbgFetched', `<span style="color:#ff3d5a">JSON parse error: ${e.message}</span>`); return; }
+    const results = json?.quoteResponse?.result || json?.result || [];
+    dbg('dbgFetched', `<span style="color:#00ffcc">${results.length} results in response</span>`);
+    if (!results.length) { dbg('dbgFinal', '<span style="color:#ff3d5a">API returned empty result array — check key/endpoint</span>'); return; }
+    const fakeData = results.map(r => ({
+      ticker: r.symbol || '?',
+      name: r.shortName || r.longName || r.symbol || '?',
+      _metrics: { todayChg: parseFloat(r.regularMarketChangePercent||0), volRatio: 1, rsi: 50, ema21: parseFloat(r.regularMarketPrice||0), score: 50, cur: parseFloat(r.regularMarketPrice||0), movePotentialPct: 2, patternCat: 'FORCE' },
+      _yahoo: { price: parseFloat(r.regularMarketPrice||0), changePercent: parseFloat(r.regularMarketChangePercent||0), volRatio: 1, shortName: r.shortName||r.symbol },
+      _news: null, _layers: {}, _composite: 50,
+      _stScore: { score: 50, verdict: 'FORCE SHOW', verdictColor: '#ff9900', checks: {}, rsi: 50 },
+      _stoch: { k: 50, d: 50 }, _pattern: { pattern: 'RAW DATA', emoji: '📊', color: '#ff9900' }
+    }));
+    dbg('dbgFinal', `<span style="color:#ff9900">FORCE SHOW — ${fakeData.length} tickers (filters bypassed)</span>`);
+    renderScreenerGrid(fakeData);
+  } catch(e) {
+    dbg('dbgFinal', `<span style="color:#ff3d5a">FORCE SHOW error: ${e.message}</span>`);
+    console.error('[FORCE SHOW]', e);
+  }
+}
+
 async function runScreener() {
   // 3-minute cache (shorter for day trading)
   if (_screenerCache && Date.now() - _screenerCacheTime < 3 * 60 * 1000) {
@@ -3633,94 +3699,148 @@ async function runScreener() {
     return;
   }
 
+  // Show debug panel automatically
+  document.getElementById('screenerDebug').style.display = 'block';
+  document.getElementById('btnScreenerDebug').style.display = 'inline-block';
+
   const loading = document.getElementById('screenerLoading');
   loading.classList.add('show');
   screenerData = [];
 
   try {
     // ── STEP 1: Market pulse ──────────────────────────────────────
+    console.log('[Screener] STEP 1: updateMarketPulse');
     await updateMarketPulse();
 
     const tickers = SCREENER_WATCHLIST.map(b => b.ticker);
+    console.log(`[Screener] STEP 2: batch fetch for ${tickers.length} tickers`);
 
     // ── STEP 2: SINGLE BATCH CALL — all quotes at once ───────────
-    // No loops, no timeouts — one API call returns everything
-    const allQuotes = await fetchYahooQuoteBatch(tickers);
-    console.log(`Batch quotes: got ${Object.keys(allQuotes).length}/${tickers.length} tickers`);
+    const key  = getYahooKey();
+    const host = YAHOO_HOST;
+    const batchUrl = `https://${host}/api/stock/get-quote?region=US&symbol=${encodeURIComponent(tickers.join(','))}`;
+    dbg('dbgApiUrl', batchUrl);
+    console.log('[Screener] Batch URL:', batchUrl);
+
+    let batchRespStatus = '—', batchRawPreview = '—';
+    let allQuotes = {};
+    try {
+      const batchResp = await fetch(batchUrl, { headers: { 'x-rapidapi-host': host, 'x-rapidapi-key': key } });
+      batchRespStatus = `${batchResp.status} ${batchResp.statusText}`;
+      dbg('dbgStatus', `<span style="color:${batchResp.ok?'#00ffcc':'#ff3d5a'}">${batchRespStatus}</span>`);
+      console.log('[Screener] Batch response status:', batchRespStatus);
+      const batchText = await batchResp.text();
+      batchRawPreview = batchText.slice(0, 200);
+      dbg('dbgRaw', `<span style="color:#ccc">${batchRawPreview.replace(/</g,'&lt;')}</span>`);
+      console.log('[Screener] Batch raw (200):', batchRawPreview);
+      if (batchResp.ok) {
+        const json = JSON.parse(batchText);
+        const results = json?.quoteResponse?.result || json?.result || [];
+        console.log(`[Screener] Batch parsed: ${results.length} results`);
+        results.forEach(r => {
+          if (!r?.symbol) return;
+          const sym = r.symbol.toUpperCase();
+          const price       = parseFloat(r.regularMarketPrice || r.ask || 0);
+          const prevClose   = parseFloat(r.regularMarketPreviousClose || r.regularMarketOpen || price);
+          const changeAmt   = parseFloat(r.regularMarketChange || 0);
+          const changePct   = parseFloat(r.regularMarketChangePercent || (prevClose>0 ? ((price-prevClose)/prevClose)*100 : 0));
+          const volume      = parseInt(r.regularMarketVolume || 0);
+          const avgVolume   = parseInt(r.averageDailyVolume3Month || r.averageDailyVolume10Day || 1);
+          allQuotes[sym] = { price, prevClose, changeAmt, changePct, changePercent: parseFloat(changePct.toFixed(3)),
+            volume, avgVolume, volRatio: avgVolume>0 ? parseFloat((volume/avgVolume).toFixed(2)) : 1,
+            fiftyTwoWeekHigh: parseFloat(r.fiftyTwoWeekHigh||0), fiftyTwoWeekLow: parseFloat(r.fiftyTwoWeekLow||0),
+            dayHigh: parseFloat(r.regularMarketDayHigh||0), dayLow: parseFloat(r.regularMarketDayLow||0),
+            marketCap: parseFloat(r.marketCap||0), trailingPE: parseFloat(r.trailingPE||0),
+            shortName: r.shortName || r.longName || sym };
+        });
+      }
+    } catch(batchErr) {
+      console.error('[Screener] Batch fetch error:', batchErr);
+      dbg('dbgStatus', `<span style="color:#ff3d5a">FETCH ERROR: ${batchErr.message}</span>`);
+    }
+
+    const fetchedCount = Object.keys(allQuotes).length;
+    dbg('dbgFetched', `<span style="color:${fetchedCount>0?'#00ffcc':'#ff3d5a'}">${fetchedCount} / ${tickers.length} tickers (keys: ${Object.keys(allQuotes).slice(0,8).join(', ')}${fetchedCount>8?'...':''})</span>`);
+    console.log(`[Screener] allQuotes populated: ${fetchedCount} tickers`);
+    if (fetchedCount > 0) console.log('[Screener] Sample quote (first key):', JSON.stringify(Object.values(allQuotes)[0]));
 
     // Filter immediately: only stocks up today, over $10
+    const filterLog = [];
+    let noData=0, tooLow=0, downDay=0, passedFilter=0;
     const candidates = SCREENER_WATCHLIST.filter(base => {
       const q = allQuotes[base.ticker];
-      if (!q) return false;
-      if (q.price < 10) return false;
-      if (q.changePercent <= 0) return false;
+      if (!q) { noData++; return false; }
+      if (q.price < 10) { tooLow++; filterLog.push(`${base.ticker}: price $${q.price} < $10`); return false; }
+      if (q.changePercent <= 0) { downDay++; filterLog.push(`${base.ticker}: changePercent=${q.changePercent?.toFixed(2)}% (DOWN)`); return false; }
+      passedFilter++;
       return true;
     }).sort((a, b) => (allQuotes[b.ticker]?.changePercent||0) - (allQuotes[a.ticker]?.changePercent||0));
 
-    console.log(`Candidates up today: ${candidates.length}`);
+    dbg('dbgCandidates', `<span style="color:${candidates.length>0?'#00ffcc':'#ff3d5a'}">${candidates.length} passed (${noData} no-data, ${tooLow} under $10, ${downDay} down today)</span>`);
+    console.log(`[Screener] Filter: ${candidates.length} up-today candidates | noData=${noData} tooLow=${tooLow} downDay=${downDay}`);
+    if (filterLog.length) console.log('[Screener] Filter rejections:', filterLog.slice(0,10));
 
-    // ── STEP 3: Fetch SPY bars for RS + parallel chart fetch ──────
-    // Get top 15 movers' charts in parallel (much faster than sequential)
+    // ── STEP 3: Fetch SPY bars + parallel chart fetch ──────
     const topCandidates = candidates.slice(0, 20);
     let spyBars = null;
     const chartMap = {};
+    console.log(`[Screener] STEP 3: fetching charts for ${topCandidates.length} candidates + SPY`);
     const chartFetches = [
-      fetchYahooChart('SPY', '1y').then(b => { spyBars = b; }).catch(() => {}),
+      fetchYahooChart('SPY', '1y').then(b => { spyBars = b; console.log('[Screener] SPY chart:', b ? `${b.length} bars` : 'FAILED'); }).catch(e => console.warn('[Screener] SPY chart error:', e.message)),
       ...topCandidates.map(base =>
         fetchYahooChart(base.ticker, '1y')
-          .then(b => { if (b) chartMap[base.ticker] = b; })
-          .catch(() => {})
+          .then(b => { if (b) { chartMap[base.ticker] = b; console.log(`[Screener] Chart ${base.ticker}: ${b.length} bars`); } else { console.warn(`[Screener] Chart ${base.ticker}: null`); } })
+          .catch(e => console.warn(`[Screener] Chart ${base.ticker} error:`, e.message))
       )
     ];
     await Promise.all(chartFetches);
-    console.log(`Charts fetched: ${Object.keys(chartMap).length}`);
+    const chartCount = Object.keys(chartMap).length;
+    dbg('dbgCharts', `<span style="color:${chartCount>0?'#00ffcc':'#ff3d5a'}">${chartCount} / ${topCandidates.length} charts loaded (SPY: ${spyBars?spyBars.length+' bars':'FAILED'})</span>`);
+    console.log(`[Screener] Charts loaded: ${chartCount}/${topCandidates.length}`);
 
     // ── STEP 4: Score each candidate ─────────────────────────────
     const spyChg = allQuotes['SPY']?.changePercent ?? null;
-    const vix    = 0; // fetched separately in updateMarketPulse
+    const vix    = 0;
+    const scoreLog = [];
+    let noChartSkip=0, metricsSkip=0, extremeSkip=0, scoreTooLow=0, stage4Skip=0, errorSkip=0;
+
+    console.log(`[Screener] STEP 4: scoring ${topCandidates.length} candidates (spyChg=${spyChg})`);
 
     for (const base of topCandidates) {
       try {
         const yq   = allQuotes[base.ticker];
         let bars   = chartMap[base.ticker];
 
-        // If no Yahoo chart, try Polygon fallback
         if (!bars && getPolygonKey()) {
           try {
             const endDate   = new Date().toISOString().split('T')[0];
             const startDate = new Date(Date.now() - 400*24*60*60*1000).toISOString().split('T')[0];
             const pr = await fetch(`https://api.polygon.io/v2/aggs/ticker/${base.ticker}/range/1/day/${startDate}/${endDate}?adjusted=true&sort=asc&limit=400&apiKey=${getPolygonKey()}`);
-            if (pr.ok) { const pd = await pr.json(); if (pd.results?.length >= 20) bars = pd.results; }
+            if (pr.ok) { const pd = await pr.json(); if (pd.results?.length >= 20) { bars = pd.results; console.log(`[Screener] ${base.ticker}: Polygon fallback OK (${bars.length} bars)`); } }
           } catch(e) {}
         }
-        if (!bars) continue;
+        if (!bars) { noChartSkip++; scoreLog.push(`${base.ticker}: NO CHART DATA`); console.warn(`[Screener] ${base.ticker}: skipped — no chart`); continue; }
 
-        // Patch last bar with live price
         if (yq?.price > 0) bars[bars.length-1] = { ...bars[bars.length-1], c: yq.price, v: yq.volume || bars[bars.length-1].v };
 
-        // Base metrics (for paper trader compatibility)
         const metrics = calcWinScore(bars);
-        if (!metrics) continue;
+        if (!metrics) { metricsSkip++; scoreLog.push(`${base.ticker}: calcWinScore=null`); continue; }
         if (yq) { metrics.todayChg = yq.changePercent; metrics.volRatio = yq.volRatio; }
         metrics.priceSource = 'Yahoo Live';
 
-        // Earnings check
         let daysToEarnings = null;
         try { const ed = await getEarningsDate(base.ticker); daysToEarnings = ed.daysUntil; } catch(e) {}
 
-        // Extreme mover check
         const moveCheck = checkExtremeMove(base.ticker, metrics.todayChg);
-        if (!moveCheck.safe) continue;
+        if (!moveCheck.safe) { extremeSkip++; scoreLog.push(`${base.ticker}: EXTREME MOVER (${metrics.todayChg?.toFixed(1)}%)`); continue; }
 
-        // ── Short-term calculations ──────────────────────────────
-        const stoch    = calcStochastic(bars);
-        const pattern  = detectChartPattern(bars);
-        const stScore  = calcShortTermScore(bars, yq, stoch, pattern, spyChg, vix);
+        const stoch   = calcStochastic(bars);
+        const pattern = detectChartPattern(bars);
+        const stScore = calcShortTermScore(bars, yq, stoch, pattern, spyChg, vix);
+        console.log(`[Screener] ${base.ticker}: stScore=${stScore.score} RSI=${stScore.rsi?.toFixed(1)} chg=${yq?.changePercent?.toFixed(2)}%`);
 
-        // Skip anything scored SKIP with no redeeming qualities
-        if (stScore.score < 55) continue;
+        if (stScore.score < 55) { scoreTooLow++; scoreLog.push(`${base.ticker}: score=${stScore.score} < 55`); continue; }
 
-        // 10-layer analysis (keep for depth, now secondary)
         const canslim   = calcCANSLIM(yq, null, bars, spyBars);
         const minervini = calcMinervini(bars, yq);
         const livermore = calcLivermore(bars, spyBars);
@@ -3728,30 +3848,27 @@ async function runScreener() {
         const weinstein = calcWeinstein(bars);
         const technical = calcTechnicalConfluence(bars);
         const risk      = calcRiskScore(bars, yq, daysToEarnings);
-        if (weinstein.stage === 4) continue;
+        if (weinstein.stage === 4) { stage4Skip++; scoreLog.push(`${base.ticker}: Weinstein Stage 4`); continue; }
 
-        // Fetch news
         let news = null;
         try { news = await fetchYahooNews(base.ticker); } catch(e) {}
         let catalystScore = news?.catalystType === 'EARNINGS' ? 90 : news?.catalystType === 'FDA' ? 95 : news?.catalystType === 'CONTRACT WIN' ? 75 : news?.catalystType === 'ANALYST' ? 60 : news ? 45 : 30;
         const composite = calcComposite(canslim, minervini, technical, catalystScore, risk.risk);
 
+        console.log(`[Screener] ✅ ${base.ticker} PASSED — stScore=${stScore.score} composite=${composite}`);
         screenerData.push({
           ...base,
-          _metrics: metrics,
-          _yahoo: yq || null,
-          _news: news,
+          _metrics: metrics, _yahoo: yq || null, _news: news,
           _layers: { canslim, minervini, livermore, lynch, weinstein, technical, risk },
-          _composite: composite,
-          _stScore: stScore,
-          _stoch: stoch,
-          _pattern: pattern,
-          _catalystScore: catalystScore
+          _composite: composite, _stScore: stScore, _stoch: stoch, _pattern: pattern, _catalystScore: catalystScore
         });
-      } catch(e) { /* skip silently */ }
+      } catch(e) { errorSkip++; scoreLog.push(`${base.ticker}: ERROR — ${e.message}`); console.error(`[Screener] ${base.ticker} error:`, e); }
     }
 
-    // Sort by short-term score then by % gain today
+    dbg('dbgFilters', `noChart=${noChartSkip}  metrics=${metricsSkip}  extreme=${extremeSkip}  score&lt;55=${scoreTooLow}  stage4=${stage4Skip}  errors=${errorSkip}\n` + scoreLog.slice(0, 20).join('\n'));
+    dbg('dbgFinal', `<span style="color:${screenerData.length>0?'#00ffcc':'#ff3d5a'}">${screenerData.length} stocks passed ALL filters</span>`);
+    console.log(`[Screener] DONE: ${screenerData.length} stocks | noChart=${noChartSkip} scoreTooLow=${scoreTooLow} extreme=${extremeSkip} errors=${errorSkip}`);
+
     screenerData.sort((a, b) => {
       const as = (a._stScore?.score||0);
       const bs = (b._stScore?.score||0);
@@ -3763,17 +3880,25 @@ async function runScreener() {
     _screenerCacheTime = Date.now();
 
     if (!screenerData.length) {
-      // No stocks up today — show all from batch with Yahoo data only (no chart)
+      // No stocks passed — show top movers from batch (no chart needed)
+      console.log('[Screener] Fallback: showing top movers from batch data');
       const fallback = SCREENER_WATCHLIST
         .filter(b => allQuotes[b.ticker]?.price >= 10)
-        .map(b => ({ ...b, _metrics: { todayChg: allQuotes[b.ticker]?.changePercent||0, volRatio: allQuotes[b.ticker]?.volRatio||1, rsi: 50, ema21: allQuotes[b.ticker]?.price||0, score: 40, cur: allQuotes[b.ticker]?.price||0, movePotentialPct: 2, patternCat:'TREND' }, _yahoo: allQuotes[b.ticker]||null, _news:null, _layers:{}, _composite:40, _stScore:{score:40,verdict:'WATCH',verdictColor:'#f5a623',checks:{},rsi:50}, _stoch:{k:50,d:50}, _pattern:{pattern:'UNKNOWN',emoji:'📊',color:'var(--text3)'} }))
+        .map(b => ({ ...b,
+          _metrics: { todayChg: allQuotes[b.ticker]?.changePercent||0, volRatio: allQuotes[b.ticker]?.volRatio||1, rsi: 50, ema21: allQuotes[b.ticker]?.price||0, score: 40, cur: allQuotes[b.ticker]?.price||0, movePotentialPct: 2, patternCat:'TREND' },
+          _yahoo: allQuotes[b.ticker]||null, _news:null, _layers:{}, _composite:40,
+          _stScore:{score:40,verdict:'WATCH',verdictColor:'#f5a623',checks:{},rsi:50},
+          _stoch:{k:50,d:50}, _pattern:{pattern:'UNKNOWN',emoji:'📊',color:'var(--text3)'} }))
         .sort((a,b) => (b._yahoo?.changePercent||0) - (a._yahoo?.changePercent||0))
         .slice(0, 10);
+      console.log(`[Screener] Fallback showing ${fallback.length} tickers`);
       renderScreenerGrid(fallback);
     } else {
       renderScreenerGrid(screenerData.slice(0, 12));
     }
   } catch(e) {
+    console.error('[Screener] FATAL:', e);
+    dbg('dbgFinal', `<span style="color:#ff3d5a">FATAL: ${e.message}</span>`);
     showToast('Screener error: ' + e.message, 'error');
   } finally {
     loading.classList.remove('show');
