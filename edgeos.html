@@ -514,6 +514,24 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
   <div id="bestStockWidget" style="display:none;background:linear-gradient(135deg,#0d1a0d,#0a1a10);border:2px solid var(--teal);border-radius:10px;padding:16px;margin-bottom:16px"></div>
 
   <!-- Market Pulse -->
+  <!-- CATALYST THEME BANNER -->
+  <div id="catalystThemeBanner" style="margin-bottom:14px">
+    <div style="background:linear-gradient(135deg,rgba(255,100,0,0.08),rgba(0,229,176,0.06));border:1px solid rgba(255,100,0,0.3);border-radius:8px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+      <div>
+        <div style="font-size:10px;font-weight:800;letter-spacing:2px;color:#ff6400;margin-bottom:4px">🚀 ACTIVE CATALYST THEME</div>
+        <div style="font-size:13px;font-weight:900;color:var(--text)">SpaceX IPO Week — June 9–12</div>
+        <div style="font-size:11px;color:var(--text3);margin-top:2px">RKLB · ASTS · IRDM · RDW · LUNR · SPCE — Watch for halo effect on IPO pricing day</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <span onclick="addThemeToScan('RKLB')" style="cursor:pointer;background:rgba(255,100,0,0.15);border:1px solid rgba(255,100,0,0.4);border-radius:4px;padding:4px 10px;font-size:11px;font-weight:800;color:#ff6400">RKLB</span>
+        <span onclick="addThemeToScan('ASTS')" style="cursor:pointer;background:rgba(255,100,0,0.15);border:1px solid rgba(255,100,0,0.4);border-radius:4px;padding:4px 10px;font-size:11px;font-weight:800;color:#ff6400">ASTS</span>
+        <span onclick="addThemeToScan('RDW')" style="cursor:pointer;background:rgba(255,100,0,0.15);border:1px solid rgba(255,100,0,0.4);border-radius:4px;padding:4px 10px;font-size:11px;font-weight:800;color:#ff6400">RDW</span>
+        <span onclick="addThemeToScan('LUNR')" style="cursor:pointer;background:rgba(255,100,0,0.15);border:1px solid rgba(255,100,0,0.4);border-radius:4px;padding:4px 10px;font-size:11px;font-weight:800;color:#ff6400">LUNR</span>
+        <span onclick="addThemeToScan('IRDM')" style="cursor:pointer;background:rgba(255,100,0,0.15);border:1px solid rgba(255,100,0,0.4);border-radius:4px;padding:4px 10px;font-size:11px;font-weight:800;color:#ff6400">IRDM</span>
+      </div>
+    </div>
+  </div>
+
   <div id="screenerMarketBanner" style="display:none;background:rgba(255,61,90,0.12);border:1px solid var(--red);border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:12px;color:var(--red);font-weight:700"></div>
   <div id="screenerAIBanner" style="display:none;background:rgba(124,58,237,0.08);border:1px solid rgba(124,58,237,0.3);border-radius:8px;padding:14px 16px;margin-bottom:16px;"></div>
   <div id="smartMoneyStrip" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;margin-bottom:20px">
@@ -1258,11 +1276,28 @@ function checkExtremeMove(ticker, changePct) {
   return { safe: r.safe, level: r.level || 'NORMAL', message: msg };
 }
 
+// ── CATALYST THEME WATCHLISTS ───────────────────────
+const SPACEX_WATCHLIST = ['RKLB','ASTS','IRDM','SATS','RDW','LUNR','SPCE','BKSY','PL','MNTS'];
+const AI_RUNNERS_WATCHLIST = ['SOUN','IONQ','BBAI','RXRX','PLTR','AIOT','VERB','INPX','AITX'];
+const SQUEEZE_WATCHLIST = ['CLOV','MSTR','CIFR','WKHS','NKLA','SPCE','BLNK','INDO','VERB'];
+
+// Active catalyst windows (set these when a theme is hot)
+window.ACTIVE_THEMES = {
+  spacex: true,   // SpaceX IPO week — June 9-12 2026
+  ai: true,       // AI deal announcements are daily
+  squeeze: false  // No major squeeze running right now
+};
+
 // ── Master watchlist ──
 const MASTER_WATCHLIST = [
-  'IONQ','RXRX','SOUN','MSTR','COIN','HOOD','RKLB','ACHR','JOBY',
-  'SOFI','CLOV','BBAI','HIMS','AFRM','UPST','BLNK','CHPT','SPCE',
-  'CIFR','INDO','OPEN','NKLA','WKHS','VERB','PRCT'
+  // SpaceX IPO theme plays
+  'RKLB','ASTS','IRDM','RDW','LUNR','SPCE',
+  // AI announcement runners
+  'SOUN','IONQ','BBAI','COIN','HOOD','MSTR',
+  // Short squeeze / high volatility
+  'CLOV','CIFR','HIMS','AFRM','SOFI','OPEN',
+  // Momentum microcaps
+  'ACHR','JOBY','BLNK','CHPT','WKHS','NKLA'
 ];
 
 // ── Pre-Market Intelligence State ──────────────────────
@@ -2589,12 +2624,116 @@ function calcComposite(canslim, minervini, technical, catalystScore, riskScore) 
   return Math.min(100, Math.max(0, Math.round(cs + mv + tc + cat + rv)));
 }
 
+// ════════════════════════════════════════════════════
+// EDGE//OS CATALYST-MOMENTUM SCORING ENGINE v1.0
+// Philosophy: Catalyst triggers move → Momentum confirms entry
+// Target: Microcap/small-cap runners $0.50–$20
+// Hold time: 30 min – 2 hours
+// ════════════════════════════════════════════════════
+function calcEdgeScore(params) {
+  const {
+    price = 0,
+    changePct = 0,
+    volRatio = 1,
+    rsi = 50,
+    float = null,
+    shortFloat = null,
+    aboveVWAP = null,
+    hasNews = false,
+    isSectorTheme = false,
+    isShortSqueeze = false
+  } = params;
+
+  let score = 0;
+  const breakdown = {};
+
+  // ── CATEGORY 1: CATALYST QUALITY (30 pts max) ───────
+  let catalystPts = 0;
+  if (hasNews) catalystPts = 30;
+  else if (isShortSqueeze) catalystPts = 25;
+  else if (isSectorTheme) catalystPts = 20;
+  else if (changePct >= 15) catalystPts = 15;
+  else if (changePct >= 8) catalystPts = 10;
+  else if (changePct >= 3) catalystPts = 5;
+  breakdown.catalyst = catalystPts;
+  score += catalystPts;
+
+  // ── CATEGORY 2: VOLUME SURGE (25 pts max) ───────────
+  let volPts = 0;
+  if (volRatio >= 10) volPts = 25;
+  else if (volRatio >= 5) volPts = 20;
+  else if (volRatio >= 3) volPts = 15;
+  else if (volRatio >= 2) volPts = 8;
+  else if (volRatio >= 1.5) volPts = 3;
+  breakdown.volume = volPts;
+  score += volPts;
+
+  // ── CATEGORY 3: PRICE MOMENTUM (20 pts max) ─────────
+  let momPts = 0;
+  if (changePct >= 50) momPts = 20;
+  else if (changePct >= 30) momPts = 18;
+  else if (changePct >= 20) momPts = 16;
+  else if (changePct >= 10) momPts = 12;
+  else if (changePct >= 5) momPts = 7;
+  else if (changePct >= 2) momPts = 3;
+  breakdown.momentum = momPts;
+  score += momPts;
+
+  // ── CATEGORY 4: FLOAT SIZE (15 pts max) ─────────────
+  let floatPts = 0;
+  if (float !== null) {
+    const floatM = float / 1000000;
+    if (floatM < 5) floatPts = 15;
+    else if (floatM < 10) floatPts = 12;
+    else if (floatM < 20) floatPts = 9;
+    else if (floatM < 50) floatPts = 5;
+    else if (floatM < 100) floatPts = 2;
+  } else {
+    if (price < 2) floatPts = 10;
+    else if (price < 5) floatPts = 7;
+    else if (price < 10) floatPts = 5;
+    else floatPts = 3;
+  }
+  if (isShortSqueeze || (shortFloat !== null && shortFloat > 25)) floatPts = Math.min(15, floatPts + 5);
+  breakdown.float = floatPts;
+  score += floatPts;
+
+  // ── CATEGORY 5: TECHNICAL SETUP (10 pts max) ────────
+  let techPts = 0;
+  const rsiOk = rsi >= 55 && rsi <= 80;
+  const rsiWarm = rsi >= 45 && rsi < 55;
+  if (rsiOk && aboveVWAP === true) techPts = 10;
+  else if (rsiOk || aboveVWAP === true) techPts = 6;
+  else if (rsiWarm) techPts = 3;
+  if (rsi > 85) techPts = Math.max(0, techPts - 5);
+  breakdown.technical = techPts;
+  score += techPts;
+
+  // ── GATE PENALTIES ───────────────────────────────────
+  if (price > 20) score = Math.round(score * 0.6);
+  if (price < 0.50) score = Math.round(score * 0.7);
+  if (volRatio < 1.5) score = Math.min(score, 45);
+  if (changePct < 0) score = Math.min(score, 30);
+
+  score = Math.min(100, Math.max(0, Math.round(score)));
+
+  let verdict, verdictColor, verdictBg;
+  if (score >= 80) { verdict = '🔥 STRONG BUY'; verdictColor = '#00ffcc'; verdictBg = 'rgba(0,255,204,0.12)'; }
+  else if (score >= 65) { verdict = '✅ BUY SETUP'; verdictColor = '#00e5b0'; verdictBg = 'rgba(0,229,176,0.10)'; }
+  else if (score >= 50) { verdict = '👀 WATCH'; verdictColor = '#f5a623'; verdictBg = 'rgba(245,166,35,0.10)'; }
+  else { verdict = '⏭ SKIP'; verdictColor = '#555'; verdictBg = 'rgba(85,85,85,0.10)'; }
+
+  const priceOk = price >= 0.50 && price <= 20;
+  const volOk = volRatio >= 2.0;
+  const movingUp = changePct >= 0;
+  return { score, verdict, verdictColor, verdictBg, breakdown, priceOk, volOk, movingUp };
+}
+
 function compositeLabel(s) {
-  if (s >= 90) return { text: 'EXCEPTIONAL',  color: '#00ffcc', bg: '#00ffcc22' };
-  if (s >= 80) return { text: 'STRONG BUY',   color: '#00e5b0', bg: '#00e5b022' };
-  if (s >= 70) return { text: 'BUY',          color: '#00c890', bg: '#00c89022' };
-  if (s >= 60) return { text: 'WATCH',        color: '#f5a623', bg: '#f5a62322' };
-  return              { text: 'SKIP',         color: '#888',    bg: '#88888822' };
+  if (s >= 80) return { text: '🔥 STRONG BUY', color: '#00ffcc', bg: 'rgba(0,255,204,0.12)' };
+  if (s >= 65) return { text: '✅ BUY SETUP',  color: '#00e5b0', bg: 'rgba(0,229,176,0.10)' };
+  if (s >= 50) return { text: '👀 WATCH',      color: '#f5a623', bg: 'rgba(245,166,35,0.10)' };
+  return              { text: '⏭ SKIP',        color: '#555',    bg: 'rgba(85,85,85,0.10)' };
 }
 
 // ── WIN SCORE (kept for filters + paper trader auto-trade) ────────────────
@@ -2671,13 +2810,27 @@ function renderScreenerGrid(data) {
 
     // Hard rejection
     const spyOk = (_marketState.spyChg === null || _marketState.spyChg >= -0.3);
-    const hardSkip = todayChg <= 0 || volRatio < 1.0 || !spyOk || curPrice < 10
-                  || (layers.risk?.risk === 'EXTREME') || s.rsi > 82;
+    // EDGE//OS v1.0: Microcap rules — price < 10 is FINE, that's our target zone
+    const hardSkip = (layers.risk?.risk === 'EXTREME' && curPrice > 20);
 
-    const composite = stock._composite ?? 0;
+    // Run EDGE//OS scoring engine on this stock
+    const edgeParams = {
+      price: curPrice,
+      changePct: todayChg,
+      volRatio: volRatio,
+      rsi: s.rsi ?? 50,
+      float: stock._float ?? null,
+      shortFloat: stock._shortFloat ?? null,
+      aboveVWAP: stock._aboveVWAP ?? null,
+      hasNews: stock._hasNews ?? (todayChg >= 15 && volRatio >= 3),
+      isSectorTheme: stock._isSectorTheme ?? false,
+      isShortSqueeze: stock._squeeze?.score >= 60 ?? false
+    };
+    const edgeResult = calcEdgeScore(edgeParams);
+    const composite = hardSkip ? 0 : edgeResult.score;
     const cl = compositeLabel(composite);
-    const badgeText = hardSkip ? 'SKIP' : cl.text;
-    const badgeCls  = (composite >= 70 && !hardSkip) ? 'buy' : 'hold';
+    const badgeText = hardSkip ? '⏭ SKIP' : cl.text;
+    const badgeCls  = (edgeResult.score >= 65 && !hardSkip) ? 'buy' : 'hold';
 
     const chgColor = todayChg >= 0 ? 'var(--teal)' : 'var(--red)';
     const entry    = parseFloat((curPrice * 1.001).toFixed(2));
@@ -2768,8 +2921,8 @@ function renderScreenerGrid(data) {
       <div style="background:${stColor}11;border:1px solid ${stColor}44;border-radius:8px;padding:12px;margin-bottom:8px">
         <div style="display:flex;align-items:center;justify-content:space-between">
           <div style="text-align:center;flex:1">
-            <div style="font-size:52px;font-weight:900;color:${stColor};line-height:1;letter-spacing:-2px">${st.score||'?'}</div>
-            <div style="font-size:8px;font-weight:800;color:${stColor};letter-spacing:2px;margin-top:2px">SHORT-TERM SCORE</div>
+            <div title="Catalyst:${edgeResult?.breakdown?.catalyst||0}pts · Volume:${edgeResult?.breakdown?.volume||0}pts · Momentum:${edgeResult?.breakdown?.momentum||0}pts · Float:${edgeResult?.breakdown?.float||0}pts · Technical:${edgeResult?.breakdown?.technical||0}pts" style="cursor:help;font-size:52px;font-weight:900;color:${cl.color};line-height:1;letter-spacing:-2px">${composite||st.score||'?'}</div>
+            <div style="font-size:8px;font-weight:800;color:${cl.color};letter-spacing:2px;margin-top:2px">EDGE//OS SCORE</div>
           </div>
           <div style="text-align:right;flex:1">
             <div style="font-size:13px;font-weight:900;color:${stColor}">${st.verdict||'—'}</div>
@@ -3937,6 +4090,16 @@ function showWinHistory() {
 // ══════════════════════════════════════════════════════════════
 // PRE-MARKET PREP
 // ══════════════════════════════════════════════════════════════
+// ── Theme ticker shortcut ──────────────────────────────
+function addThemeToScan(ticker) {
+  if (!window.PREMARKET_CUSTOM) window.PREMARKET_CUSTOM = [];
+  if (!window.PREMARKET_CUSTOM.includes(ticker)) {
+    window.PREMARKET_CUSTOM.push(ticker);
+    showToast(ticker + ' added to Pre-Market scan', 'success');
+    renderPMCustomTags();
+  }
+}
+
 // ── Pre-Market: Add custom ticker ──────────────────────
 function addPMCustomTicker() {
   const input = document.getElementById('pmCustomInput');
@@ -3989,10 +4152,13 @@ async function runPreMarketIntelligence() {
     // STEP 1: Fetch market pulse
     loadingMsg.textContent = 'Fetching market pulse...';
     const [spyQ, qqqQ, vixQ] = await Promise.all([
-      fetchYahooQuote('SPY').catch(() => null),
-      fetchYahooQuote('QQQ').catch(() => null),
+      PriceEngine.getPrice('SPY').catch(() => null),
+      PriceEngine.getPrice('QQQ').catch(() => null),
       fetchYahooQuote('^VIX').catch(() => null)
     ]);
+    // Normalize fields — PriceEngine returns .current and .changePct
+    if (spyQ && spyQ.current) { spyQ.price = spyQ.current; spyQ.changePercent = spyQ.changePct ?? 0; }
+    if (qqqQ && qqqQ.current) { qqqQ.price = qqqQ.current; qqqQ.changePercent = qqqQ.changePct ?? 0; }
     const spyChg = spyQ?.changePercent ?? 0;
     const qqqChg = qqqQ?.changePercent ?? 0;
     const vix = vixQ?.price ?? 0;
@@ -4033,8 +4199,9 @@ async function runPreMarketIntelligence() {
       } catch(e) {}
     }
 
-    // Always include volatile fallback if candidates < 6
-    const FALLBACK = ['IONQ','SOUN','COIN','HOOD','MSTR','HIMS','AFRM','SOFI','RKLB','ACHR','BBAI','OPEN'];
+    // Always include SpaceX theme + volatile microcaps
+    const SPACEX = ['RKLB','ASTS','IRDM','RDW','LUNR'];
+    const FALLBACK = [...SPACEX,'IONQ','SOUN','MSTR','HIMS','AFRM','SOFI','BBAI','CLOV','CIFR'];
     if (candidates.length < 6) candidates = [...new Set([...candidates, ...FALLBACK])];
     candidates = candidates.slice(0, 15);
 
@@ -4440,30 +4607,17 @@ async function runScreener() {
         const rsi      = ohlc.rsi ?? null; // null = no Polygon key; show "—" not placeholder
         const rsiScore = rsi ?? 50;        // neutral 50 only for scoring math
 
-        // RUNNER SCORE — weights favor momentum + volume surge
-        let runnerScore = 0;
-        // Gap/momentum (40 pts) — the #1 signal for a runner
-        if (chg >= 15) runnerScore += 40;
-        else if (chg >= 10) runnerScore += 35;
-        else if (chg >= 5) runnerScore += 25;
-        else if (chg >= 3) runnerScore += 15;
-        else if (chg >= 1) runnerScore += 5;
-        // Volume surge (35 pts) — institutions/retail piling in
-        if (volRatio >= 5) runnerScore += 35;
-        else if (volRatio >= 3) runnerScore += 28;
-        else if (volRatio >= 2) runnerScore += 18;
-        else if (volRatio >= 1.5) runnerScore += 10;
-        // Price range sweet spot $1–$20 (15 pts) — microcap runner range
-        if (price >= 1 && price <= 5) runnerScore += 15;
-        else if (price >= 5 && price <= 15) runnerScore += 12;
-        else if (price >= 0.50 && price < 1) runnerScore += 8;
-        else if (price > 15 && price <= 30) runnerScore += 5;
-        // RSI momentum not exhausted (10 pts)
-        if (rsiScore >= 55 && rsiScore <= 75) runnerScore += 10;
-        else if (rsiScore >= 45 && rsiScore < 55) runnerScore += 6;
-        else if (rsiScore > 75) runnerScore += 3; // overbought — caution
-
-        runnerScore = Math.min(100, Math.max(0, Math.round(runnerScore)));
+        // Use EDGE//OS v1.0 scoring engine
+        const edgeResult = calcEdgeScore({
+          price,
+          changePct: chg,
+          volRatio: parseFloat(volRatio.toFixed(2)),
+          rsi: rsiScore,
+          hasNews: chg >= 15 && volRatio >= 3,
+          isSectorTheme: typeof SPACEX_WATCHLIST !== 'undefined' && SPACEX_WATCHLIST.includes(tickers[i]),
+          isShortSqueeze: false
+        });
+        const runnerScore = edgeResult.score;
 
         const squeeze = calcSqueezeScore({ changePercent: chg, volRatio, price }, rsiScore);
         // Microcap detection: price < $20 AND vol surge 3x+ AND up 5%+
