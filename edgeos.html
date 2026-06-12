@@ -964,7 +964,9 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
   <div style="background:#0a1628;border:2px solid var(--teal);border-radius:12px;padding:24px;margin-bottom:20px">
     <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:20px">
       <div>
-        <div style="font-size:18px;font-weight:800;color:var(--teal);letter-spacing:1px;margin-bottom:6px">🤖 AI BRAIN — AUTONOMOUS PAPER TRADER</div>
+        <div style="font-size:18px;font-weight:800;color:var(--teal);letter-spacing:1px;margin-bottom:6px">🤖 EDGE//OS AUTONOMOUS TRADER</div>
+        <div style="font-size:11px;color:var(--text3);margin-bottom:8px">Opens at 8AM · Trades all day · Reports at close · No input needed</div>
+        <div id="autonomousStatusInline" style="font-size:11px;font-weight:700;color:var(--teal);font-family:'Space Mono',monospace;margin-bottom:8px">⏳ Initializing autonomous engine...</div>
         <div style="font-size:12px;color:var(--text2);max-width:580px">The AI scans the market, finds high-probability setups, and automatically buys and sells with $100,000 of fake money to test if the EDGE//OS strategy actually works.</div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -6948,6 +6950,8 @@ async function pt2PowerCloseRoutine() {
 
 function pt2Init() {
   pt2InitAccount();
+  // Auto-start autonomous engine when paper trader loads
+  setTimeout(() => { edgeosAutoStart(); }, 3000);
   pt2UpdateCards();
   pt2RenderPositions();
   pt2RenderTradeLog();
@@ -6967,6 +6971,300 @@ function pt2Init() {
   pt2CheckMarketOpenAndStart();
 }
 
+// ════════════════════════════════════════════════════════
+// EDGE//OS AUTONOMOUS TRADING ENGINE
+// Fires automatically when browser opens. No user input needed.
+// Schedule:
+//   8:00–9:29 AM ET  → Pre-market scan, queue setups
+//   9:30–9:45 AM ET  → Power Open — execute queued pre-market picks
+//   9:45–11:30 AM ET → Late Morning — scan every 15 min for new entries
+//   11:30–1:30 PM ET → Midday — manage open positions only, no new trades
+//   1:30–3:00 PM ET  → Afternoon — selective new entries on strong setups
+//   3:00–3:30 PM ET  → Power Close — lock in profits, close same-day winners
+//   3:30 PM ET+      → Market closed — generate EOD report
+// ════════════════════════════════════════════════════════
+
+window.EDGEOS_AUTONOMOUS = {
+  running: false,
+  lastScanTime: null,
+  lastPreMarketRun: null,
+  lastEODReport: null,
+  scanCount: 0,
+  intervalId: null,
+  morningPrepDone: false,
+  openingBellFired: false
+};
+
+async function edgeosAutoStart() {
+  if (window.EDGEOS_AUTONOMOUS.running) return;
+
+  const now = new Date();
+  const et = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+  const h = et.getHours();
+  const m = et.getMinutes();
+  const mins = h * 60 + m;
+
+  if (mins < 420 || mins >= 1020) {
+    console.log('[EDGE//OS] Outside trading hours — autonomous mode idle');
+    return;
+  }
+
+  window.EDGEOS_AUTONOMOUS.running = true;
+  console.log('[EDGE//OS] 🤖 Autonomous trading engine started');
+  updateAutonomousBanner('🤖 AUTONOMOUS MODE ACTIVE', 'var(--teal)');
+  await edgeosRunTimeRoutine();
+
+  if (window.EDGEOS_AUTONOMOUS.intervalId) clearInterval(window.EDGEOS_AUTONOMOUS.intervalId);
+  window.EDGEOS_AUTONOMOUS.intervalId = setInterval(async () => {
+    await edgeosRunTimeRoutine();
+  }, 5 * 60 * 1000);
+}
+
+async function edgeosRunTimeRoutine() {
+  const now = new Date();
+  const et = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+  const h = et.getHours();
+  const m = et.getMinutes();
+  const mins = h * 60 + m;
+  const timeStr = et.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+
+  // ── PRE-MARKET: 8:00–9:29 AM ─────────────────────────
+  if (mins >= 480 && mins < 570) {
+    if (!window.EDGEOS_AUTONOMOUS.morningPrepDone) {
+      window.EDGEOS_AUTONOMOUS.morningPrepDone = true;
+      updateAutonomousBanner(`🌅 ${timeStr} ET — Running pre-market intelligence scan...`, '#f5a623');
+      pt2AddLog('━━━ 🌅 AUTONOMOUS PRE-MARKET SCAN STARTING ━━━', 'scan');
+      try {
+        if (typeof runPreMarketIntelligence === 'function') {
+          await runPreMarketIntelligence();
+          pt2AddLog('✅ Pre-market intelligence complete — picks queued for 9:30 AM', 'buy');
+        }
+      } catch(e) {
+        pt2AddLog('⚠ Pre-market scan error: ' + e.message, 'warn');
+      }
+      await pt2PreMarketScan();
+      updateAutonomousBanner(`🌅 ${timeStr} ET — Pre-market done. Waiting for 9:30 AM open...`, '#f5a623');
+    }
+    return;
+  }
+
+  // ── MARKET OPEN: 9:30–9:45 AM ────────────────────────
+  if (mins >= 570 && mins < 585) {
+    if (!window.EDGEOS_AUTONOMOUS.openingBellFired) {
+      window.EDGEOS_AUTONOMOUS.openingBellFired = true;
+      pt2AddLog('━━━ 🔔 MARKET OPEN — EXECUTING QUEUED SETUPS ━━━', 'scan');
+      updateAutonomousBanner(`🔔 ${timeStr} ET — MARKET OPEN — Executing pre-market picks...`, 'var(--teal)');
+      if (window.PREMARKET_PICKS && window.PREMARKET_PICKS.length > 0) {
+        pt2AddLog(`📋 ${window.PREMARKET_PICKS.length} pre-market picks ready to execute`, 'scan');
+        for (const pick of window.PREMARKET_PICKS.slice(0, 3)) {
+          if (pick.verdict === 'BUY SETUP' || pick.verdict === '🔥 STRONG BUY') {
+            try {
+              const priceData = await PriceEngine.getPrice(pick.ticker).catch(() => null);
+              const price = priceData?.current || pick.price;
+              if (!price) continue;
+              const stopPrice = parseFloat((pick.stop || '0').toString().replace('$', '')) || price * 0.95;
+              const targetPrice = parseFloat((pick.target1 || '0').toString().replace('$', '')) || price * 1.10;
+              await pt2ExecuteBuyOrder(pick.ticker, price, stopPrice, targetPrice, `Pre-market pick #${pick.rank} — ${pick.catalyst || 'momentum'}`);
+              pt2AddLog(`✅ EXECUTED: ${pick.ticker} @ $${price.toFixed(2)} | Stop $${stopPrice.toFixed(2)} | Target $${targetPrice.toFixed(2)}`, 'buy');
+              await new Promise(r => setTimeout(r, 2000));
+            } catch(e) {
+              pt2AddLog(`⚠ Could not execute ${pick.ticker}: ${e.message}`, 'warn');
+            }
+          }
+        }
+      }
+      await pt2ScanAndAutoTrade({ timeWindow: pt2GetTimeWindow() });
+    }
+    return;
+  }
+
+  // ── LATE MORNING: 9:45–11:30 AM ──────────────────────
+  if (mins >= 585 && mins < 690) {
+    const lastScan = window.EDGEOS_AUTONOMOUS.lastScanTime;
+    const minsSinceLastScan = lastScan ? (Date.now() - lastScan) / 60000 : 999;
+    if (minsSinceLastScan >= 15) {
+      window.EDGEOS_AUTONOMOUS.lastScanTime = Date.now();
+      window.EDGEOS_AUTONOMOUS.scanCount++;
+      updateAutonomousBanner(`⚡ ${timeStr} ET — Scanning for setups (scan #${window.EDGEOS_AUTONOMOUS.scanCount})...`, 'var(--teal)');
+      pt2AddLog(`━━━ ⚡ AUTO-SCAN #${window.EDGEOS_AUTONOMOUS.scanCount} @ ${timeStr} ET ━━━`, 'scan');
+      await pt2TimeAwareScan();
+      updateAutonomousBanner(`✅ ${timeStr} ET — Scan complete. Next scan in 15 min`, 'var(--teal)');
+    }
+    return;
+  }
+
+  // ── MIDDAY: 11:30 AM–1:30 PM ─────────────────────────
+  if (mins >= 690 && mins < 810) {
+    const lastScan = window.EDGEOS_AUTONOMOUS.lastScanTime;
+    const minsSinceLastScan = lastScan ? (Date.now() - lastScan) / 60000 : 999;
+    if (minsSinceLastScan >= 20) {
+      window.EDGEOS_AUTONOMOUS.lastScanTime = Date.now();
+      updateAutonomousBanner(`😴 ${timeStr} ET — Midday: managing positions only`, '#888');
+      await pt2MidayPositionManagement();
+    }
+    return;
+  }
+
+  // ── AFTERNOON: 1:30–3:00 PM ──────────────────────────
+  if (mins >= 810 && mins < 900) {
+    const lastScan = window.EDGEOS_AUTONOMOUS.lastScanTime;
+    const minsSinceLastScan = lastScan ? (Date.now() - lastScan) / 60000 : 999;
+    if (minsSinceLastScan >= 20) {
+      window.EDGEOS_AUTONOMOUS.lastScanTime = Date.now();
+      window.EDGEOS_AUTONOMOUS.scanCount++;
+      updateAutonomousBanner(`🌆 ${timeStr} ET — Afternoon scan #${window.EDGEOS_AUTONOMOUS.scanCount}`, '#f5a623');
+      pt2AddLog(`━━━ 🌆 AFTERNOON SCAN #${window.EDGEOS_AUTONOMOUS.scanCount} @ ${timeStr} ET ━━━`, 'scan');
+      await pt2TimeAwareScan();
+    }
+    return;
+  }
+
+  // ── POWER CLOSE: 3:00–3:30 PM ────────────────────────
+  if (mins >= 900 && mins < 930) {
+    const lastScan = window.EDGEOS_AUTONOMOUS.lastScanTime;
+    const minsSinceLastScan = lastScan ? (Date.now() - lastScan) / 60000 : 999;
+    if (minsSinceLastScan >= 15) {
+      window.EDGEOS_AUTONOMOUS.lastScanTime = Date.now();
+      updateAutonomousBanner(`🔔 ${timeStr} ET — POWER CLOSE — Locking in profits...`, '#ff6400');
+      await pt2PowerCloseRoutine();
+    }
+    return;
+  }
+
+  // ── MARKET CLOSED: After 3:30 PM ─────────────────────
+  if (mins >= 930) {
+    if (!window.EDGEOS_AUTONOMOUS.lastEODReport ||
+        new Date(window.EDGEOS_AUTONOMOUS.lastEODReport).toDateString() !== new Date().toDateString()) {
+      window.EDGEOS_AUTONOMOUS.lastEODReport = new Date().toISOString();
+      await edgeosGenerateEODReport();
+    }
+    if (window.EDGEOS_AUTONOMOUS.intervalId) {
+      clearInterval(window.EDGEOS_AUTONOMOUS.intervalId);
+      window.EDGEOS_AUTONOMOUS.running = false;
+    }
+    updateAutonomousBanner(`🏁 ${timeStr} ET — Market closed. See EOD report below.`, '#888');
+    return;
+  }
+}
+
+async function edgeosGenerateEODReport() {
+  const acct = pt2GetAccount();
+  const allTrades = pt2GetTrades();
+  const today = new Date().toDateString();
+  const todayClosed = allTrades.filter(t =>
+    t.status === 'CLOSED' && t.sell_date &&
+    new Date(t.sell_date).toDateString() === today
+  );
+  const openTrades = allTrades.filter(t => t.status === 'OPEN');
+  const todayPnl = todayClosed.reduce((s, t) => s + (t.realized_pnl || 0), 0);
+  const startValue = 100000;
+  const openValue = openTrades.reduce((s, t) => s + (t.current_price || t.fill_price) * t.shares, 0);
+  const portfolioValue = (acct?.cash || 0) + openValue;
+  const totalReturn = ((portfolioValue - startValue) / startValue * 100).toFixed(2);
+  const wins = todayClosed.filter(t => (t.realized_pnl || 0) > 0).length;
+  const losses = todayClosed.filter(t => (t.realized_pnl || 0) <= 0).length;
+  const winRate = todayClosed.length > 0 ? ((wins / todayClosed.length) * 100).toFixed(0) : 0;
+
+  pt2AddLog('', 'scan');
+  pt2AddLog('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', 'scan');
+  pt2AddLog('📊 EDGE//OS END OF DAY REPORT', 'scan');
+  pt2AddLog('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', 'scan');
+  pt2AddLog(`📅 Date: ${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}`, 'info');
+  pt2AddLog(`💼 Portfolio Value: $${portfolioValue.toFixed(2)}`, 'info');
+  pt2AddLog(`📈 Total Return: ${totalReturn >= 0 ? '+' : ''}${totalReturn}%`, parseFloat(totalReturn) >= 0 ? 'buy' : 'warn');
+  pt2AddLog(`💰 Today's P&L: ${todayPnl >= 0 ? '+' : ''}$${todayPnl.toFixed(2)}`, todayPnl >= 0 ? 'buy' : 'warn');
+  pt2AddLog(`🎯 Trades Today: ${todayClosed.length} closed | ${openTrades.length} still open`, 'info');
+  pt2AddLog(`✅ Win Rate Today: ${winRate}% (${wins}W / ${losses}L)`, parseInt(winRate) >= 50 ? 'buy' : 'warn');
+  pt2AddLog(`🔢 Total Scans Run: ${window.EDGEOS_AUTONOMOUS.scanCount}`, 'info');
+
+  if (todayClosed.length > 0) {
+    pt2AddLog('━━━ TODAY\'S TRADES ━━━', 'scan');
+    todayClosed.forEach(t => {
+      const pnl = t.realized_pnl || 0;
+      pt2AddLog(`  ${pnl >= 0 ? '✅' : '❌'} ${t.ticker} — ${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)} (${t.exit_reason || 'closed'})`, pnl >= 0 ? 'buy' : 'warn');
+    });
+  }
+
+  if (window.ANTHROPIC_API_KEY && todayClosed.length > 0) {
+    try {
+      const tradeSummary = todayClosed.map(t =>
+        `${t.ticker}: ${(t.realized_pnl || 0) >= 0 ? 'WIN' : 'LOSS'} $${(t.realized_pnl || 0).toFixed(2)} — entered $${t.fill_price?.toFixed(2)} exited $${t.exit_price?.toFixed(2)} (${t.exit_reason || ''})`
+      ).join('\n');
+      const aiSummary = await callClaude(
+        'You are a trading coach reviewing an algorithmic paper trading system. Give a concise, direct assessment.',
+        `Today's trading results:\n${tradeSummary}\n\nP&L: ${todayPnl >= 0 ? '+' : ''}$${todayPnl.toFixed(2)} | Win rate: ${winRate}%\n\nIn 3-4 sentences: What worked? What failed? What should the system do differently tomorrow?`,
+        400
+      );
+      pt2AddLog('━━━ 🧠 AI COACH REVIEW ━━━', 'scan');
+      pt2AddLog(aiSummary, parseInt(winRate) >= 50 ? 'buy' : 'warn');
+    } catch(e) {}
+  }
+
+  pt2AddLog('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', 'scan');
+  pt2UpdateCards();
+  pt2RenderPositions();
+  showEODModal(todayPnl, portfolioValue, totalReturn, winRate, todayClosed.length);
+}
+
+function showEODModal(todayPnl, portfolioValue, totalReturn, winRate, tradeCount) {
+  const isWin = todayPnl >= 0;
+  const existing = document.getElementById('eodModal');
+  if (existing) existing.remove();
+
+  const modal = document.createElement('div');
+  modal.id = 'eodModal';
+  modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.85);z-index:9999;display:flex;align-items:center;justify-content:center';
+  modal.innerHTML = `
+    <div style="background:var(--bg2);border:2px solid ${isWin ? 'var(--teal)' : 'var(--red)'};border-radius:16px;padding:40px;max-width:480px;width:90%;text-align:center">
+      <div style="font-size:48px;margin-bottom:16px">${isWin ? '🏆' : '📉'}</div>
+      <div style="font-size:14px;font-weight:900;letter-spacing:2px;color:var(--text3);margin-bottom:8px">EDGE//OS END OF DAY</div>
+      <div style="font-size:36px;font-weight:900;color:${isWin ? 'var(--teal)' : 'var(--red)'};font-family:'Space Mono',monospace;margin-bottom:4px">
+        ${todayPnl >= 0 ? '+' : ''}$${todayPnl.toFixed(2)}
+      </div>
+      <div style="font-size:14px;color:var(--text3);margin-bottom:24px">Today's P&L</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px">
+        <div style="background:var(--bg3);border-radius:8px;padding:12px">
+          <div style="font-size:9px;color:var(--text3);font-weight:700;letter-spacing:1px">PORTFOLIO</div>
+          <div style="font-size:16px;font-weight:900;font-family:'Space Mono',monospace">$${(portfolioValue/1000).toFixed(1)}K</div>
+        </div>
+        <div style="background:var(--bg3);border-radius:8px;padding:12px">
+          <div style="font-size:9px;color:var(--text3);font-weight:700;letter-spacing:1px">RETURN</div>
+          <div style="font-size:16px;font-weight:900;font-family:'Space Mono',monospace;color:${parseFloat(totalReturn)>=0?'var(--teal)':'var(--red)'}">
+            ${parseFloat(totalReturn) >= 0 ? '+' : ''}${totalReturn}%
+          </div>
+        </div>
+        <div style="background:var(--bg3);border-radius:8px;padding:12px">
+          <div style="font-size:9px;color:var(--text3);font-weight:700;letter-spacing:1px">WIN RATE</div>
+          <div style="font-size:16px;font-weight:900;font-family:'Space Mono',monospace;color:${parseInt(winRate)>=50?'var(--teal)':'var(--red)'}">
+            ${winRate}%
+          </div>
+        </div>
+      </div>
+      <div style="font-size:12px;color:var(--text3);margin-bottom:20px">${tradeCount} trades executed today by EDGE//OS</div>
+      <button onclick="document.getElementById('eodModal').remove()"
+        style="background:${isWin?'var(--teal)':'var(--red)'};color:#000;border:none;border-radius:8px;padding:12px 32px;font-size:13px;font-weight:900;cursor:pointer;letter-spacing:1px;font-family:'Space Mono',monospace">
+        VIEW FULL REPORT
+      </button>
+    </div>`;
+  document.body.appendChild(modal);
+}
+
+function updateAutonomousBanner(message, color) {
+  let banner = document.getElementById('autonomousBanner');
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'autonomousBanner';
+    banner.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:8888;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:10px 16px;font-size:11px;font-weight:700;font-family:\'Space Mono\',monospace;max-width:340px;box-shadow:0 4px 20px rgba(0,0,0,0.4)';
+    document.body.appendChild(banner);
+  }
+  banner.style.borderColor = color;
+  banner.style.color = color;
+  banner.textContent = message;
+  // Also update inline status in paper trader tab
+  const inline = document.getElementById('autonomousStatusInline');
+  if (inline) { inline.textContent = message; inline.style.color = color; }
+}
+
 // Auto-refresh positions every 60 seconds while Paper Trader tab is active
 setInterval(() => {
   pt2UpdateTimeWindowBadge(); // always keep badge current
@@ -6982,6 +7280,45 @@ setInterval(() => {
 }, 60000);
 
 
+
+async function pt2ExecuteBuyOrder(ticker, price, stopLoss, takeProfit, reason) {
+  const acct = pt2GetAccount();
+  if (!acct) throw new Error('No account');
+  const riskPct = parseFloat(document.getElementById('pt2Risk')?.value || 2) / 100;
+  const maxPositions = parseInt(document.getElementById('pt2MaxPos')?.value || 5);
+  const openTrades = pt2GetTrades().filter(t => t.status === 'OPEN');
+  if (openTrades.length >= maxPositions) throw new Error(`Max positions (${maxPositions}) reached`);
+  if (openTrades.find(t => t.ticker === ticker)) throw new Error(`Already have position in ${ticker}`);
+  const riskPerTrade = acct.cash * riskPct;
+  const riskPerShare = Math.abs(price - stopLoss);
+  if (riskPerShare <= 0) throw new Error('Invalid stop loss');
+  const shares = Math.max(1, Math.floor(riskPerTrade / riskPerShare));
+  const cost = shares * price;
+  if (cost > acct.cash * 0.25) throw new Error('Position too large vs available cash');
+  if (cost > acct.cash) throw new Error('Insufficient cash');
+  const fillPrice = parseFloat((price * 1.001).toFixed(4));
+  const tradeCost = shares * fillPrice;
+  acct.cash -= tradeCost;
+  pt2SaveAccount(acct);
+  const trade = {
+    id: 'T' + Date.now(),
+    ticker, shares,
+    fill_price: fillPrice,
+    current_price: fillPrice,
+    stop_loss: stopLoss,
+    take_profit: takeProfit,
+    buy_date: new Date().toISOString(),
+    status: 'OPEN',
+    reason,
+    source: 'autonomous'
+  };
+  const trades = pt2GetTrades();
+  trades.push(trade);
+  pt2SaveTrades(trades);
+  pt2RenderPositions();
+  pt2UpdateCards();
+  return trade;
+}
 </script>
 </body>
 </html>
