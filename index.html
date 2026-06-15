@@ -979,7 +979,7 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
     <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:16px">
       <label style="font-size:11px;color:var(--text3)">Max Positions <input type="number" id="pt2MaxPos" value="5" min="1" max="10" style="width:50px;background:#1e304a;border:1px solid #2a4060;color:var(--text);border-radius:4px;padding:3px 6px;font-family:Space Mono,monospace;font-size:11px;margin-left:6px"></label>
       <label style="font-size:11px;color:var(--text3)">Risk/Trade <input type="number" id="pt2Risk" value="2" min="0.5" max="5" step="0.5" style="width:50px;background:#1e304a;border:1px solid #2a4060;color:var(--text);border-radius:4px;padding:3px 6px;font-family:Space Mono,monospace;font-size:11px;margin-left:6px">%</label>
-      <label style="font-size:11px;color:var(--text3)">Min Confidence <input type="number" id="pt2MinConf" value="65" min="50" max="90" style="width:50px;background:#1e304a;border:1px solid #2a4060;color:var(--text);border-radius:4px;padding:3px 6px;font-family:Space Mono,monospace;font-size:11px;margin-left:6px">%</label>
+      <label style="font-size:11px;color:var(--text3)">Min Confidence <input type="number" id="pt2MinConf" value="60" min="50" max="90" style="width:50px;background:#1e304a;border:1px solid #2a4060;color:var(--text);border-radius:4px;padding:3px 6px;font-family:Space Mono,monospace;font-size:11px;margin-left:6px">%</label>
       <label style="font-size:11px;color:var(--text3)">Max Hold Days <input type="number" id="pt2MaxHold" value="10" min="3" max="30" style="width:50px;background:#1e304a;border:1px solid #2a4060;color:var(--text);border-radius:4px;padding:3px 6px;font-family:Space Mono,monospace;font-size:11px;margin-left:6px"></label>
     </div>
     <div id="pt2StatusLine" style="font-size:12px;color:var(--text3);font-family:Space Mono,monospace">Ready — 0 positions open — $100,000.00 available</div>
@@ -6242,7 +6242,7 @@ async function pt2RunScan() {
         const trades = pt2GetTrades();
         const openTrades = trades.filter(t => t.status === 'OPEN');
         const maxPos = parseInt(document.getElementById('pt2MaxPos')?.value || '5');
-        const minConf = relaxed ? 55 : parseInt(document.getElementById('pt2MinConf')?.value || '65');
+        const minConf = relaxed ? 55 : parseInt(document.getElementById('pt2MinConf')?.value || '60');
 
         if (openTrades.length >= maxPos) {
           pt2AddLog(`⏹ Max positions (${maxPos}) reached — stopping scan`, 'warn');
@@ -6516,7 +6516,7 @@ function pt2QualityGates(ticker, metrics) {
   const { score, rsi, cur, ema9, ema21, volRatio, todayChg } = metrics;
   const change = todayChg ?? 0;
 
-  if ((score || 0) < 75)           failures.push(`Confidence ${score||0} < 75 required`);
+  if ((score || 0) < 60)           failures.push(`Confidence ${score||0} < 60 required`);
   if ((volRatio || 0) < 2.0)       failures.push(`Volume ${(volRatio||0).toFixed(2)}x < 2x required`);
   if (rsi < 50 || rsi > 72)        failures.push(`RSI ${rsi.toFixed(0)} outside 50-72 window`);
   if (cur <= ema9)                  failures.push(`Price $${cur.toFixed(2)} below EMA9 $${ema9.toFixed(2)}`);
